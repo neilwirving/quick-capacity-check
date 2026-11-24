@@ -1,0 +1,58 @@
+:root {
+  /* Architectural paper & technical ink palette */
+  --bg-canvas: #f5f3ee;
+  --bg-surface: #ffffff;
+  --bg-subtle: #efede6;
+  --bg-inset: #f9f8f5;
+  --bg-ink: #14191f;
+
+  --border-hairline: #dcd9cf;
+  --border-strong: #b8b3a6;
+
+  --ink-primary: #14191f;
+  --ink-secondary: #434d56;
+  --ink-muted: #68737d;
+  --ink-inverse: #f7f6f2;
+
+  /* Functional semantic accents */
+  --teal: #0e6b6b;
+  --teal-hover: #0a5454;
+  --teal-soft: #e6f2f1;
+  --teal-border: #b3d8d6;
+
+  --amber: #9a4d06;
+  --amber-soft: #fdf2e3;
+  --amber-border: #e8c79b;
+
+  --crimson: #b42318;
+  --crimson-soft: #fdedec;
+  --crimson-border: #eab7b3;
+
+  --slate: #334e68;
+  --slate-soft: #ebf0f5;
+  --slate-border: #bdd0e2;
+
+  /* Typography */
+  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Type scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 0.96875rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+
+  /* Spacing & geometry */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --shadow-sheet: 0 1px 2px rgba(20, 25, 31, 0.05), 0 4px 12px rgba(20, 25, 31, 0.03);
+  --shadow-modal: 0 18px 48px rgba(20, 25, 31, 0.18);
+
+  --container-max: 1320px;
+  --transition-fast: 140ms ease;
+}

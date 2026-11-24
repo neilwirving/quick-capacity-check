@@ -1,0 +1,147 @@
+/* Dedicated Executive Capacity Brief print stylesheet */
+.print-brief-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm 15mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #14191f !important;
+    font-size: 10pt;
+    line-height: 1.45;
+  }
+
+  .app-shell,
+  .modal-backdrop,
+  .drawer-backdrop {
+    display: none !important;
+  }
+
+  .print-brief-root {
+    display: block !important;
+    width: 100%;
+    color: #14191f;
+  }
+
+  .print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #14191f;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  .print-kicker {
+    font-family: var(--font-mono);
+    font-size: 8pt;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #0e6b6b;
+    margin-bottom: 4px;
+  }
+
+  .print-title {
+    font-family: var(--font-serif);
+    font-size: 18pt;
+    line-height: 1.15;
+    margin: 0;
+  }
+
+  .print-meta {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 8pt;
+    color: #434d56;
+  }
+
+  .print-provenance-bar {
+    background: #f5f3ee;
+    border: 1px solid #b8b3a6;
+    padding: 7px 10px;
+    font-size: 8.5pt;
+    margin-bottom: 14px;
+  }
+
+  .print-section {
+    margin-bottom: 14px;
+    break-inside: avoid;
+  }
+
+  .print-section h2 {
+    font-family: var(--font-serif);
+    font-size: 12.5pt;
+    border-bottom: 1px solid #dcd9cf;
+    padding-bottom: 3px;
+    margin-bottom: 8px;
+  }
+
+  .print-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .print-kpi-box {
+    border: 1px solid #dcd9cf;
+    padding: 8px 10px;
+    background: #faf9f6;
+  }
+
+  .print-kpi-label {
+    font-family: var(--font-mono);
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    color: #434d56;
+  }
+
+  .print-kpi-val {
+    font-family: var(--font-mono);
+    font-size: 13pt;
+    font-weight: 600;
+    margin-top: 3px;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 1px solid #dcd9cf;
+    padding: 5px 7px;
+    text-align: left;
+  }
+
+  .print-table th {
+    background: #f5f3ee;
+    font-weight: 600;
+  }
+
+  .print-toc-list {
+    margin: 0;
+    padding-left: 18px;
+  }
+
+  .print-toc-list li {
+    margin-bottom: 5px;
+  }
+
+  .print-footer {
+    margin-top: 16px;
+    padding-top: 8px;
+    border-top: 1px solid #b8b3a6;
+    font-size: 8pt;
+    color: #434d56;
+    display: flex;
+    justify-content: space-between;
+  }
+}
