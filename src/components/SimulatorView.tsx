@@ -172,12 +172,12 @@ export function SimulatorView({
       <div className="sim-grid">
         {/* LEFT RAIL: Controls */}
         <aside className="sheet" aria-label="Workflow and AI intervention parameters">
-          <div className="control-section-title">1. Baseline Workflow Parameters</div>
+          <div className="control-section-title">1. Your Current Workflow (Rough Weekly Numbers)</div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-arrivals" className="control-label">
-                New requests per week (λ)
+                New requests arriving each week
               </label>
               <span className="control-value">{inputs.arrivalRatePerWeek.toFixed(1)}/wk</span>
             </div>
@@ -190,12 +190,16 @@ export function SimulatorView({
               value={inputs.arrivalRatePerWeek}
               onChange={(e) => patch('arrivalRatePerWeek', Number(e.target.value))}
             />
+            <div className="control-hint">
+              How many new items land on your team per week — e.g. 10 design drawings, 24 site RFIs,
+              or 6 compensation events.
+            </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-prod-hrs" className="control-label">
-                Active drafting / prep effort
+                Drafting &amp; preparation hours per item
               </label>
               <span className="control-value">{inputs.productionHoursPerItem.toFixed(1)} hrs</span>
             </div>
@@ -208,12 +212,16 @@ export function SimulatorView({
               value={inputs.productionHoursPerItem}
               onChange={(e) => patch('productionHoursPerItem', Number(e.target.value))}
             />
+            <div className="control-hint">
+              Hands-on time to produce one first draft before submitting — e.g. 6 hrs for a drawing
+              package or 3 hrs for an RFI response.
+            </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-rev-hrs" className="control-label">
-                Active review effort per visit (E[S])
+                Hands-on review hours per check
               </label>
               <span className="control-value">{inputs.reviewHoursPerItem.toFixed(2)} hrs</span>
             </div>
@@ -226,12 +234,16 @@ export function SimulatorView({
               value={inputs.reviewHoursPerItem}
               onChange={(e) => patch('reviewHoursPerItem', Number(e.target.value))}
             />
+            <div className="control-hint">
+              Actual focused checking time per submission — e.g. 1.5 hrs to check a drawing,
+              excluding the days it sits waiting in an inbox.
+            </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-reviewers" className="control-label">
-                Named reviewers / checkers (c)
+                People authorised to check &amp; sign off
               </label>
               <span className="control-value">{inputs.reviewerCount}</span>
             </div>
@@ -244,12 +256,16 @@ export function SimulatorView({
               value={inputs.reviewerCount}
               onChange={(e) => patch('reviewerCount', Number(e.target.value))}
             />
+            <div className="control-hint">
+              Competent leads or signatories who actually review this work — e.g. 1 principal
+              engineer or 3 package managers.
+            </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-avail-hrs" className="control-label">
-                Dedicated review hrs / reviewer / wk
+                Dedicated checking hrs / reviewer / wk
               </label>
               <span className="control-value">{inputs.availableReviewHoursPerWeek} hrs</span>
             </div>
@@ -263,7 +279,8 @@ export function SimulatorView({
               onChange={(e) => patch('availableReviewHoursPerWeek', Number(e.target.value))}
             />
             <div className="control-hint">
-              Exclude cross-project duties, meetings &amp; site visits. Total pool:{' '}
+              Realistic weekly checking time left after meetings, site walks and other projects —
+              e.g. 10–20 hrs out of a 40-hr week. Total pool:{' '}
               <span className="mono">
                 {inputs.reviewerCount * inputs.availableReviewHoursPerWeek} hrs/wk
               </span>
@@ -274,7 +291,7 @@ export function SimulatorView({
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-first-pass" className="control-label">
-                First-pass acceptance rate
+                Approved first time (no rework)
               </label>
               <span className="control-value">
                 {(inputs.firstPassAcceptanceRate * 100).toFixed(0)}%
@@ -290,18 +307,23 @@ export function SimulatorView({
               onChange={(e) => patch('firstPassAcceptanceRate', Number(e.target.value))}
             />
             <div className="control-hint">
-              Returns ({((1 - inputs.firstPassAcceptanceRate) * 100).toFixed(0)}%) re-enter the same
-              review queue.
+              Share approved without comments or corrections — e.g. 80% means 2 in 10 items get
+              returned ({((1 - inputs.firstPassAcceptanceRate) * 100).toFixed(0)}%) and come back
+              through the same reviewers.
             </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-cv" className="control-label">
-                Arrival &amp; complexity variability (c_a / c_s)
+                How uneven the workload arrives
               </label>
               <span className="control-value">
-                {inputs.arrivalCv.toFixed(1)} / {inputs.serviceCv.toFixed(1)}
+                {inputs.arrivalCv <= 0.5
+                  ? `Steady (${inputs.arrivalCv.toFixed(1)})`
+                  : inputs.arrivalCv <= 1.1
+                    ? `Typical (${inputs.arrivalCv.toFixed(1)})`
+                    : `Bursty (${inputs.arrivalCv.toFixed(1)})`}
               </span>
             </div>
             <input
@@ -317,7 +339,8 @@ export function SimulatorView({
               }}
             />
             <div className="control-hint">
-              0.3 = smooth steady flow; 1.0 = random/Poisson; 1.5 = bursty batches.
+              0.3 = smooth daily flow; 1.0 = typical unpredictable project week; 1.5 = Friday
+              afternoon batch dumps and complex outlier packages.
             </div>
           </div>
 
@@ -326,7 +349,7 @@ export function SimulatorView({
             className="control-section-title"
             style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
           >
-            <span>2. Candidate AI &amp; Flow Interventions</span>
+            <span>2. Test AI &amp; Process Changes</span>
             <button
               type="button"
               className="btn btn-sm"
@@ -340,7 +363,7 @@ export function SimulatorView({
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-ai-draft" className="control-label">
-                AI drafting effort reduction
+                AI drafting time saved
               </label>
               <span className="control-value">−{inputs.aiDraftingReductionPct}%</span>
             </div>
@@ -353,12 +376,16 @@ export function SimulatorView({
               value={inputs.aiDraftingReductionPct}
               onChange={(e) => patch('aiDraftingReductionPct', Number(e.target.value))}
             />
+            <div className="control-hint">
+              How much faster AI produces the first draft — e.g. −50% cuts a 6-hr method statement
+              or RFI draft down to 3 hrs.
+            </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-ai-vol" className="control-label">
-                Induced submission / option growth
+                Extra drafts / options submitted
               </label>
               <span className="control-value">+{inputs.aiInducedVolumePct}%</span>
             </div>
@@ -372,14 +399,15 @@ export function SimulatorView({
               onChange={(e) => patch('aiInducedVolumePct', Number(e.target.value))}
             />
             <div className="control-hint">
-              Cheaper generation often stimulates extra options or early submissions.
+              When drafting gets cheap, teams often submit more early drafts or design options —
+              e.g. +50% turns 10 items/wk into 15 hitting the same checkers.
             </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-prescreen" className="control-label">
-                Pre-screen / context quality lift
+                Pre-submission checks (catch errors early)
               </label>
               <span className="control-value">−{inputs.preScreenReworkReductionPct}% returns</span>
             </div>
@@ -393,14 +421,15 @@ export function SimulatorView({
               onChange={(e) => patch('preScreenReworkReductionPct', Number(e.target.value))}
             />
             <div className="control-hint">
-              Catches missing context &amp; schema defects before hitting scarce reviewers.
+              Checklists, rules or AI used before submitting to catch missing specs or wrong
+              revisions — e.g. −50% cuts a 20% return rate down to 10%.
             </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-triage" className="control-label">
-                Hybrid assurance / routing triage
+                Smart routing or review assistance
               </label>
               <span className="control-value">−{inputs.triageReviewReductionPct}% review time</span>
             </div>
@@ -414,7 +443,9 @@ export function SimulatorView({
               onChange={(e) => patch('triageReviewReductionPct', Number(e.target.value))}
             />
             <div className="control-hint">
-              Tests the scalable-checking counter-case (routing/triage without lowering quality).
+              Routing routine items away from senior signatories or highlighting changes
+              automatically — e.g. trimming average review time by 25% without cutting safety
+              checks.
             </div>
           </div>
 
@@ -433,7 +464,7 @@ export function SimulatorView({
                   )
                 }
               />
-              Enable WIP / admission cap
+              Cap weekly items entering review
             </label>
             {inputs.admissionCapPerWeek !== null && (
               <span className="mono" style={{ fontSize: 'var(--text-xs)', fontWeight: 600 }}>
@@ -454,7 +485,8 @@ export function SimulatorView({
                 onChange={(e) => patch('admissionCapPerWeek', Number(e.target.value))}
               />
               <div className="control-hint">
-                Deferred items are tracked explicitly as displaced external backlog.
+                Limits weekly submissions entering review (e.g. 8/wk max) while tracking held-back
+                items openly as an external waiting list.
               </div>
             </div>
           )}

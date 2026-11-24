@@ -92,9 +92,11 @@ export function App() {
               <div className="hero-copy">
                 <h1>Quick Capacity Check</h1>
                 <p className="hero-lead">
-                  Faster AI drafting does not automatically speed up accepted construction delivery.
-                  Test where your real bottleneck sits—or trace 20–30 local project cases before
-                  buying AI tools.
+                  Before spending money on AI tools, test one practical question:{' '}
+                  <strong>
+                    will faster drafting actually get usable construction work approved sooner, or
+                    will it simply pile more work onto busy reviewers?
+                  </strong>
                 </p>
               </div>
 
@@ -120,6 +122,32 @@ export function App() {
                   Mode B · 20–30 Case Trace
                 </button>
               </nav>
+            </div>
+
+            {/* Plain-language aim & two-mode orientation */}
+            <div className="aim-banner">
+              <div className="aim-col">
+                <div className="aim-label">Why this site exists</div>
+                <p>
+                  Construction teams often assume that if AI drafts drawings, RFIs, RAMS, or
+                  commercial claims twice as fast, the project will move twice as fast. In reality,
+                  drafting is rarely the only limit—senior checking, rework loops, and sign-off
+                  authority often hold up usable release. This free diagnostic helps you see where
+                  the real bottleneck sits first.
+                </p>
+              </div>
+              <div className="aim-modes">
+                <div className="aim-mode-item">
+                  <strong>Mode A — 5-Minute Simulator:</strong> No data needed. Adjust simple
+                  sliders to match a typical workflow and see whether AI drafting helps—or causes a
+                  review pile-up.
+                </div>
+                <div className="aim-mode-item">
+                  <strong>Mode B — Real Project Check:</strong> Drop a 20–30 row CSV/Excel export
+                  from your own tracker (100% private in your browser) to see where calendar days
+                  are really being lost.
+                </div>
+              </div>
             </div>
           </div>
         </header>

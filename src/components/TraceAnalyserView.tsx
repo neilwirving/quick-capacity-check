@@ -121,6 +121,53 @@ export function TraceAnalyserView({
     <div>
       <HowToStrip title="How to run a 20–30 case local trace (3 steps)" steps={MODE_B_STEPS} />
 
+      {/* Plain-language Why Mode B Exists & What to Include Guide */}
+      <section className="sheet export-guide-card" aria-label="Why Mode B exists and what to export">
+        <div className="export-guide-grid">
+          <div>
+            <div className="sheet-kicker" style={{ color: 'var(--teal)' }}>
+              Why Mode B Exists
+            </div>
+            <h3 style={{ marginBottom: 6 }}>Check Real Project Data Before Buying AI</h3>
+            <p className="export-guide-text">
+              Guessing numbers in a simulator is a useful start, but teams almost always
+              underestimate how long drawings, RFIs, and submittals sit waiting in inboxes or stuck
+              in rework loops. Tracing <strong>20–30 consecutive real items</strong> from your own
+              project register separates hands-on work from waiting time—so you fix the real
+              bottleneck instead of speeding up the wrong step.
+            </p>
+            <p className="export-guide-text" style={{ marginTop: 8 }}>
+              <strong>Important:</strong> Export items in a row and{' '}
+              <strong>keep open, returned, and cancelled cases in the sheet</strong>. Filtering to
+              “closed only” hides stuck items and makes your turnaround look artificially fast.
+            </p>
+          </div>
+
+          <div className="export-checklist-box">
+            <div className="sheet-kicker">What to Include in Your CSV or Excel Export</div>
+            <ul className="export-checklist">
+              <li>
+                <strong>Essential columns:</strong> An anonymised Reference/ID (e.g.{' '}
+                <span className="mono">RFI-104</span>), Date Requested/Raised, Date First Submitted,
+                Date Approved/Issued (leave blank if still open), and Status (Accepted, Open,
+                Returned, or Cancelled).
+              </li>
+              <li>
+                <strong>Helpful optional columns:</strong> Date Review Started (separates inbox wait
+                from active checking), Number of Rework Cycles (e.g. <span className="mono">0</span>
+                , <span className="mono">1</span>, <span className="mono">2</span>), Discipline/Trade
+                (e.g. MEP, Structural), and rough Author/Reviewer minutes.
+              </li>
+              <li>
+                <strong>What to leave out:</strong> You can delete client names, project titles,
+                descriptions, and commercial figures before exporting. Everything is processed
+                locally in your browser and never leaves your device.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       {/* Upload & Templates Strip */}
       <section
         className={`dropzone ${dragOver ? 'drag-over' : ''}`}
