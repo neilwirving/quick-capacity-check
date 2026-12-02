@@ -91,21 +91,25 @@ The tool is intended to be hosted on **Cloudflare Pages**, linked from the autho
 
 ---
 
-## 4. Current Baseline & Verification Status
+## 4. Current Baseline & Verification Status (v0.2)
 
-As of hand-off (2026-12-02):
-- **Tests:** 14/14 Vitest unit tests passing (`analytical.test.ts`, `desSimulator.test.ts`, `metrics.test.ts`).
+As of v0.2 release:
+- **Tests:** 18/18 Vitest unit tests passing (`analytical.test.ts`, `desSimulator.test.ts`, `metrics.test.ts` — including review-hour reallocation, CDE header profiles, UK/US date detection, trace diagnosis, and Mode B→A calibration).
 - **Static checks:** `tsc -b --noEmit` (0 errors) and `oxlint` (0 warnings, 0 errors).
-- **Bundle:** `dist/assets/index-*.js` ~115 kB gzipped; `xlsx` lazy-loaded in a separate ~141 kB gzipped chunk only when a user drops an Excel file.
-- **Launch promotion:** A companion ~500-word launch article (*“Test Your Bottleneck First”*) with a 75-second video walkthrough beat sheet has been drafted separately to drive initial traffic to the hosted URL.
+- **Bundle:** `dist/assets/index-*.js` ~124 kB gzipped; `xlsx` lazy-loaded in a separate ~141 kB gzipped chunk only when a user drops an Excel file.
+- **Delivered in v0.2:**
+  - Compact above-the-fold editorial header, collapsed 3-step guide with 60-second walkthrough video modal (`WalkthroughModal.tsx`), sticky Mode A 3-outcome KPIs, and 1-click Intervention Recipes.
+  - Plain construction language across Mode A/B UI and charts, plus new **Reallocate / Add Weekly Checking Hours** intervention lever (`extraReviewHoursPerWeek`).
+  - One-click **CDE column-mapping profiles** (Aconex, Procore, Autodesk ACC, Viewpoint), automatic **UK/US date order detection**, multi-sheet Excel picker, Mode B SVG visualisations (`TraceStageBreakdownChart`, `TraceCycleDistributionChart`), real trace-derived constraint diagnosis, and transparent Mode B→A reviewer calibration.
+  - **Visual Executive Brief** with embedded vector SVG charts in `PrintableBrief.tsx`, live read-only preview before email gating, browser-local title/team customisation, synced unlock state, silent anti-spam honeypot, privacy-safe UTM/referrer attribution, and automated Resend user confirmation email.
+  - Portfolio link (`VITE_PORTFOLIO_URL`), 1200×630 architectural Open Graph social preview card (`public/og-card.png`), and env-driven Cloudflare Web Analytics + zero-project-data funnel event dispatcher (`src/utils/analytics.ts`).
 
 ---
 
-## 5. Recommended Next Roadmap (V1.1+)
+## 5. Recommended Next Roadmap (v0.3+)
 
-1. **Live Cloudflare Pages & Lead Verification:** Deploy to Cloudflare Pages, test end-to-end `/api/lead` delivery into Resend / CRM, verify custom subdomain SSL, and confirm `VITE_CONSULT_URL` CTA behaviour.
-2. **Privacy-First Analytics:** Add Cloudflare Web Analytics (zero cookies, GDPR-friendly) and lightweight client-side funnel events (preset clicks, Mode B sample loads, CSV drops, brief unlocks—never logging project data).
-3. **CDE One-Click Export Presets:** Add pre-configured column-mapping profiles for standard **Aconex**, **Procore**, **Autodesk Construction Cloud (ACC)**, and **Viewpoint** CSV/XLSX exports in `ColumnMapperModal.tsx`.
-4. **Portfolio & Substack Integration:** Add a clean “Back to Portfolio” header link (configurable via `VITE_PORTFOLIO_URL`) and social preview image (`og:image` in `public/og-card.png`) for rich LinkedIn and Substack link cards.
-5. **Interactive Walkthrough / Video Embed Option:** Optionally add a compact “Watch 60-Second Walkthrough” link inside the How-To strip once the launch video is recorded.
-6. **Lead-Magnet Suite Expansion (Future):** Reuse the shared architectural design tokens and lead adapter if expanding into companion diagnostics (*Automation Decision Matrix*, *Whole-Handover Economics Calculator*, *Shadow IT Governance Compass*).
+1. **Live Cloudflare Pages & Lead Verification:** Deploy `main` to Cloudflare Pages, set `RESEND_API_KEY`, `LEAD_NOTIFY_EMAIL`, `LEAD_FROM_EMAIL`, `VITE_PORTFOLIO_URL`, `VITE_CONSULT_URL`, and `VITE_CF_ANALYTICS_TOKEN`, and verify end-to-end `/api/lead` owner alert + user confirmation delivery.
+2. **Record & Wire Walkthrough Video:** Record the 60–75s launch walkthrough and set `VITE_WALKTHROUGH_VIDEO_URL` in Cloudflare Pages to activate the embedded video player inside `WalkthroughModal.tsx`.
+3. **Mode B Case-Level Drilldown (Optional):** Add a filterable/searchable case table in Mode B so users can click outlier RFIs/submittals directly to inspect rework cycles and ageing.
+4. **Lead-Magnet Suite Expansion (Future):** Reuse the shared architectural design tokens, SVG chart primitives, and lead adapter if expanding into companion diagnostics (*Automation Decision Matrix*, *Whole-Handover Economics Calculator*, *Shadow IT Governance Compass*).
+
