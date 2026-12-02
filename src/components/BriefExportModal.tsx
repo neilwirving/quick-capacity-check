@@ -4,7 +4,7 @@ import type { SimulationComparison, SimulatorInputs, TocDiagnosis } from '../eng
 import type { TraceAnalysisResult } from '../trace/schema';
 import {
   BLANK_CASE_REGISTER_TEMPLATE_CSV,
-  SS01_EVENT_LOG_TEMPLATE_CSV,
+  EVENT_LOG_TEMPLATE_CSV,
 } from '../trace/syntheticFixture';
 import { buildMarkdownBrief, triggerTextDownload } from '../utils/briefExporter';
 import { hasUnlockedLeadBrief, submitLeadCapture } from '../utils/leadAdapter';
@@ -272,7 +272,7 @@ export function BriefExportModal({
                   );
                   triggerTextDownload(
                     'timestamped-event-log-template.csv',
-                    SS01_EVENT_LOG_TEMPLATE_CSV,
+                    EVENT_LOG_TEMPLATE_CSV,
                     'text/csv;charset=utf-8',
                   );
                 }}

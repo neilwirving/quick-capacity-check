@@ -1,6 +1,6 @@
 /**
  * Clearly labelled SYNTHETIC 28-case construction technical submittal register.
- * Exercises all SS-01 measurement edge cases:
+ * Exercises key workflow measurement edge cases:
  * - First-pass accepted cases
  * - Multi-cycle rework returns (2–3 visits)
  * - Right-censored open cases still awaiting review or in rework at window close
@@ -42,7 +42,7 @@ CASE-001,Structural,2026-10-01,2026-10-03,2026-10-07,2026-10-09,Accepted,0,240,9
 CASE-002,MEP,2026-10-02,2026-10-04,2026-10-10,2026-10-18,Accepted,1,320,140
 CASE-003,Architectural,2026-10-05,2026-10-06,,,Open,0,180,0`;
 
-export const SS01_EVENT_LOG_TEMPLATE_CSV = `study_id,case_id,visit_id,event_id,event_type,event_time,stage,from_stage,to_stage,actor_type,workflow_variant,reviewer_pool,reviewer_minutes,ai_minutes,machine_cost_gbp,human_cost_gbp,accepted,first_pass_accepted,defect_or_rework,quality_grade,risk_class,censoring,reason_code,admission_outcome,option_count,accepted_release_id,dependency_id,available_service_minutes,service_clock,observed_until
+export const EVENT_LOG_TEMPLATE_CSV = `study_id,case_id,visit_id,event_id,event_type,event_time,stage,from_stage,to_stage,actor_type,workflow_variant,reviewer_pool,reviewer_minutes,ai_minutes,machine_cost_gbp,human_cost_gbp,accepted,first_pass_accepted,defect_or_rework,quality_grade,risk_class,censoring,reason_code,admission_outcome,option_count,accepted_release_id,dependency_id,available_service_minutes,service_clock,observed_until
 WO-DEMO,CASE-001,V1,E001,REQUEST_RECEIVED,2026-10-01T09:00:00Z,intake,,intake,requester,baseline,DesignReview,0,0,0,0,,,,A,standard,none,,,1,,,,working_hours,2026-10-23T17:00:00Z
 WO-DEMO,CASE-001,V1,E002,SUBMITTED,2026-10-03T11:00:00Z,submitted,produce,queued_for_review,producer,baseline,DesignReview,0,0,0,0,,,,A,standard,none,,admit,1,,,,working_hours,2026-10-23T17:00:00Z
 WO-DEMO,CASE-001,V1,E003,REVIEW_STARTED,2026-10-07T09:30:00Z,review,queued_for_review,review,reviewer,baseline,DesignReview,0,0,0,0,,,,A,standard,none,,admit,1,,,,working_hours,2026-10-23T17:00:00Z

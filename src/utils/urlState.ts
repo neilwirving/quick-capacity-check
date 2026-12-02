@@ -20,6 +20,7 @@ export function encodeScenarioToHash(inputs: SimulatorInputs): string {
     av: inputs.aiInducedVolumePct,
     ps: inputs.preScreenReworkReductionPct,
     tr: inputs.triageReviewReductionPct,
+    er: inputs.extraReviewHoursPerWeek,
     cap: inputs.admissionCapPerWeek,
     w: inputs.horizonWeeks,
   };
@@ -52,6 +53,7 @@ export function decodeScenarioFromHash(
       aiInducedVolumePct: Number(p.av ?? fallback.aiInducedVolumePct),
       preScreenReworkReductionPct: Number(p.ps ?? fallback.preScreenReworkReductionPct),
       triageReviewReductionPct: Number(p.tr ?? fallback.triageReviewReductionPct),
+      extraReviewHoursPerWeek: Number(p.er ?? fallback.extraReviewHoursPerWeek),
       admissionCapPerWeek: p.cap === null ? null : Number(p.cap) || null,
       horizonWeeks: Number(p.w) || fallback.horizonWeeks,
     };

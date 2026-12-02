@@ -26,6 +26,7 @@ export interface SimulatorInputs {
   aiInducedVolumePct: number;          // 0 to 150 (% increase in offered submission volume)
   preScreenReworkReductionPct: number; // 0 to 75 (% reduction in first-pass return rate)
   triageReviewReductionPct: number;    // 0 to 50 (% reduction in active review service time)
+  extraReviewHoursPerWeek: number;     // 0 to 30 (reallocated or added checking hours/week)
   admissionCapPerWeek: number | null;  // optional admission/WIP gate (items admitted/wk)
   horizonWeeks: number;                // simulation window in weeks (default 12)
   // Optional user-supplied local effort-cost sensitivity (never invented defaults)

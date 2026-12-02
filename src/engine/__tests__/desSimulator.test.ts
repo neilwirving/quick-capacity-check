@@ -56,4 +56,30 @@ describe('Discrete-Event Simulator invariants', () => {
       overloaded.intervention.elapsedDaysP90,
     );
   });
+
+  it('relieves backlog and p90 tail latency when saved hours are reallocated into checking', () => {
+    const base = getPresetById('steady-design-drawings').inputs;
+    const draftingOnly = compareBaselineAndIntervention({
+      ...base,
+      aiDraftingReductionPct: 50,
+      aiInducedVolumePct: 25,
+      extraReviewHoursPerWeek: 0,
+    });
+    const reinvested = compareBaselineAndIntervention({
+      ...base,
+      aiDraftingReductionPct: 50,
+      aiInducedVolumePct: 25,
+      extraReviewHoursPerWeek: 10,
+    });
+
+    expect(reinvested.intervention.analytical.offeredLoadRho).toBeLessThan(
+      draftingOnly.intervention.analytical.offeredLoadRho,
+    );
+    expect(reinvested.intervention.elapsedDaysP90).toBeLessThan(
+      draftingOnly.intervention.elapsedDaysP90,
+    );
+    expect(reinvested.intervention.unfinishedEndCases).toBeLessThan(
+      draftingOnly.intervention.unfinishedEndCases,
+    );
+  });
 });

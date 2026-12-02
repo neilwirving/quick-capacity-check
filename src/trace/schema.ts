@@ -1,4 +1,21 @@
-export type TraceInputFormat = 'case-register' | 'ss01-event-log';
+export type TraceInputFormat = 'case-register' | 'timestamped-event-log';
+
+export type DateOrderPreference = 'auto' | 'dmy' | 'mdy';
+
+export type TraceConstraintClass =
+  | 'TRACE_REVIEW_QUEUE_DOMINANT'
+  | 'TRACE_REWORK_DOMINANT'
+  | 'TRACE_OPEN_BACKLOG_RISK'
+  | 'TRACE_PRODUCTION_DOMINANT'
+  | 'TRACE_BALANCED';
+
+export interface TraceDiagnosis {
+  constraintClass: TraceConstraintClass;
+  headline: string;
+  summary: string;
+  severity: 'healthy' | 'caution' | 'critical';
+  dominantStage: 'Review Queue' | 'Rework Loop' | 'Open Backlog' | 'Drafting / Prep' | 'Balanced';
+}
 
 export interface CaseRegisterColumnMapping {
   caseId: string;
@@ -79,7 +96,7 @@ export interface TraceAnalysisResult {
   meanQueueWaitDays: number;
   meanActiveReviewDays: number;
   meanReworkDays: number;
-  // Flow efficiency vs Labour intensity (kept strictly separate per SS-01 §3)
+  // Flow efficiency vs Labour intensity (kept strictly separate)
   activeCaseFlowEfficiencyPct: number | null;
   meanAuthorMinutes: number | null;
   meanReviewerMinutes: number | null;
@@ -88,6 +105,8 @@ export interface TraceAnalysisResult {
   meanVisitsPerAcceptedCase: number;
   reworkCaseSharePct: number;
   acceptedThroughputPerWeek: number;
+  // Derived plain-language trace diagnosis
+  diagnosis: TraceDiagnosis;
   // Open-case ageing buckets
   ageingBuckets: Array<{ label: string; count: number; pct: number }>;
   // Discipline breakdown (if present)

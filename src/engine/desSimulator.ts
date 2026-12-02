@@ -129,9 +129,12 @@ function runSingleReplication(
   const effectiveReviewHours = Math.max(0.05, inputs.reviewHoursPerItem * reviewMult);
 
   const reviewers = Math.max(1, Math.round(inputs.reviewerCount));
+  const extraReviewHours = applyInterventions ? Math.max(0, inputs.extraReviewHoursPerWeek || 0) : 0;
+  const effectiveHoursPerReviewerPerWeek =
+    inputs.availableReviewHoursPerWeek + extraReviewHours / reviewers;
   const reviewHoursPerDayPerReviewer = Math.max(
     0.25,
-    inputs.availableReviewHoursPerWeek / WORKING_DAYS_PER_WEEK,
+    effectiveHoursPerReviewerPerWeek / WORKING_DAYS_PER_WEEK,
   );
   const meanReviewDays = effectiveReviewHours / reviewHoursPerDayPerReviewer;
 

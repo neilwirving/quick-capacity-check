@@ -134,10 +134,12 @@ export function computeAnalyticalRegime(
     firstVisitReviewHours * (1 + expectedRepeatVisits * inputs.reworkReviewFactor);
 
   const reviewers = Math.max(1, Math.round(inputs.reviewerCount));
+  const extraReviewHours = applyInterventions ? Math.max(0, inputs.extraReviewHoursPerWeek || 0) : 0;
   const totalAvailableReviewHoursPerWeek = Math.max(
     0.5,
-    reviewers * inputs.availableReviewHoursPerWeek,
+    reviewers * inputs.availableReviewHoursPerWeek + extraReviewHours,
   );
+  const effectiveHoursPerReviewerPerWeek = totalAvailableReviewHoursPerWeek / reviewers;
 
   // Sustainable accepted cases per week that the review pool can clear
   const reviewCapacityCasesPerWeek =
@@ -156,7 +158,7 @@ export function computeAnalyticalRegime(
   // Convert service time to working days on the reviewer calendar
   const reviewHoursPerWorkingDay = Math.max(
     0.5,
-    inputs.availableReviewHoursPerWeek / WORKING_DAYS_PER_WEEK,
+    effectiveHoursPerReviewerPerWeek / WORKING_DAYS_PER_WEEK,
   );
   const meanServiceDaysSingleVisit = firstVisitReviewHours / reviewHoursPerWorkingDay;
 
@@ -176,7 +178,7 @@ export function computeAnalyticalRegime(
         kingmanMeanQueueWaitDays +
         (effectiveReviewHoursPerCase / reviewHoursPerWorkingDay);
       kingmanScopeNote =
-        'Conditional single-server Kingman VUT mean approximation (FCFS, ρ < 1, independent arrivals/service). Not a tail-latency forecast.';
+        'Single-reviewer steady-state queue estimate (valid below 100% review load). Use the simulated p90 release days above to assess worst-case tail delays.';
     } else {
       // Sakasegawa multi-server VUT scaling
       const exponent = Math.sqrt(2 * (reviewers + 1)) - 1;
@@ -186,11 +188,11 @@ export function computeAnalyticalRegime(
       kingmanMeanSystemReviewDays =
         kingmanMeanQueueWaitDays +
         (effectiveReviewHoursPerCase / reviewHoursPerWorkingDay);
-      kingmanScopeNote = `Multi-server Sakasegawa VUT approximation (${reviewers} reviewers, ρ < 1). Use the discrete-event simulation results below for rework loops and p90 tail latency.`;
+      kingmanScopeNote = `Multi-reviewer steady-state queue estimate (${reviewers} reviewers, below 100% review load). Rework loops and p90 tail delays are modelled by the discrete-event simulation.`;
     }
   } else {
     kingmanScopeNote =
-      'Offered load ρ ≥ 1.0 (overload regime). Steady-state VUT is invalid here; transient conservation backlog growth is reported instead.';
+      'Offered review load is at or above 100% capacity (overload). Steady-state queue averages no longer apply — weekly backlog growth is tracked directly instead.';
   }
 
   const weeklyBacklogGrowthCases = Math.max(

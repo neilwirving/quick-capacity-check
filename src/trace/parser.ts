@@ -1,24 +1,64 @@
 import Papa from 'papaparse';
+import { mapHeadersWithProfile } from './cdeProfiles';
 import type {
   CaseRegisterColumnMapping,
   DataQualityIssue,
+  DateOrderPreference,
   NormalizedTraceCase,
   TraceInputFormat,
 } from './schema';
 
-export interface ParsedRawTable {
+export interface ParsedSheetTable {
+  sheetName: string;
   headers: string[];
   rows: Record<string, string>[];
   detectedFormat: TraceInputFormat;
   suggestedMapping: CaseRegisterColumnMapping;
+  detectedDateOrder: 'dmy' | 'mdy';
+}
+
+export interface ParsedRawTable extends ParsedSheetTable {
+  sheetNames: string[];
+  allSheets?: Record<string, ParsedSheetTable>;
 }
 
 const MS_PER_DAY = 86_400_000;
 
 /**
- * Parses ISO 8601, UK DD/MM/YYYY, YYYY-MM-DD, or numeric Excel serial dates.
+ * Inspects slash/dash dates across candidate date columns to infer whether
+ * a register uses UK/AU DD/MM/YYYY or US MM/DD/YYYY dates.
+ * Defaults to UK/AU 'dmy' when all dates are unambiguous ISO or <= 12.
  */
-export function parseFlexibleDateMs(raw: string | undefined | null): number | null {
+export function detectDateOrderFromRows(
+  rows: Record<string, string>[],
+  dateHeaders: string[],
+): 'dmy' | 'mdy' {
+  let dmyEvidence = 0;
+  let mdyEvidence = 0;
+
+  for (const row of rows.slice(0, 120)) {
+    for (const col of dateHeaders) {
+      if (!col) continue;
+      const raw = String(row[col] ?? '').trim();
+      const m = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:\s|$|T)/);
+      if (!m) continue;
+      const first = Number(m[1]);
+      const second = Number(m[2]);
+      if (first > 12 && second >= 1 && second <= 12) dmyEvidence += 1;
+      else if (second > 12 && first >= 1 && first <= 12) mdyEvidence += 1;
+    }
+  }
+
+  return mdyEvidence > dmyEvidence ? 'mdy' : 'dmy';
+}
+
+/**
+ * Parses ISO 8601, UK DD/MM/YYYY, US MM/DD/YYYY, YYYY-MM-DD, or numeric Excel serial dates.
+ */
+export function parseFlexibleDateMs(
+  raw: string | undefined | null,
+  dateOrder: DateOrderPreference = 'dmy',
+): number | null {
   if (!raw) return null;
   const trimmed = String(raw).trim();
   if (!trimmed) return null;
@@ -31,17 +71,40 @@ export function parseFlexibleDateMs(raw: string | undefined | null): number | nu
     }
   }
 
-  // UK DD/MM/YYYY or DD-MM-YYYY (with optional HH:MM)
-  const ukMatch = trimmed.match(
-    /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[\sT](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
+  // Slash or hyphen numeric date: DD/MM/YYYY or MM/DD/YYYY (supports 2-digit or 4-digit year + optional HH:MM)
+  const numericMatch = trimmed.match(
+    /^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:[\sT](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
   );
-  if (ukMatch) {
-    const day = Number(ukMatch[1]);
-    const month = Number(ukMatch[2]);
-    const year = Number(ukMatch[3]);
-    const hh = ukMatch[4] ? Number(ukMatch[4]) : 0;
-    const mm = ukMatch[5] ? Number(ukMatch[5]) : 0;
-    const ss = ukMatch[6] ? Number(ukMatch[6]) : 0;
+  if (numericMatch) {
+    const part1 = Number(numericMatch[1]);
+    const part2 = Number(numericMatch[2]);
+    let year = Number(numericMatch[3]);
+    if (year < 100) {
+      year += year >= 70 ? 1900 : 2000;
+    }
+    const hh = numericMatch[4] ? Number(numericMatch[4]) : 0;
+    const mm = numericMatch[5] ? Number(numericMatch[5]) : 0;
+    const ss = numericMatch[6] ? Number(numericMatch[6]) : 0;
+
+    let day: number;
+    let month: number;
+
+    if (part1 > 12 && part2 <= 12) {
+      // Unambiguously DMY
+      day = part1;
+      month = part2;
+    } else if (part2 > 12 && part1 <= 12) {
+      // Unambiguously MDY
+      month = part1;
+      day = part2;
+    } else if (dateOrder === 'mdy') {
+      month = part1;
+      day = part2;
+    } else {
+      day = part1;
+      month = part2;
+    }
+
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
       return Date.UTC(year, month - 1, day, hh, mm, ss);
     }
@@ -61,47 +124,46 @@ function parseOptionalNumber(raw: string | undefined | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Parses revision codes like "0", "2", "Rev 2", "R1", "B" into a non-negative rework cycle count.
+ */
+function parseReworkCycles(raw: string | undefined | null): number {
+  if (raw === undefined || raw === null) return 0;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return 0;
+  const direct = parseOptionalNumber(trimmed);
+  if (direct !== null) return Math.max(0, Math.round(direct));
+
+  // Patterns like "Rev 2", "R02", "P02", "V3"
+  const revDigits = trimmed.match(/^(?:rev|r|v|p|c)\s*[-_.]?\s*0*(\d+)$/i);
+  if (revDigits) {
+    const num = Number(revDigits[1]);
+    // Revision 0 or 1 ("P01" / "V1") usually denotes first issue unless explicitly 0-indexed
+    if (/^[vp]/i.test(trimmed)) return Math.max(0, num - 1);
+    return Math.max(0, num);
+  }
+
+  // Single-letter revisions A=0, B=1, C=2...
+  if (/^[A-Z]$/i.test(trimmed)) {
+    return Math.max(0, trimmed.toUpperCase().charCodeAt(0) - 65);
+  }
+  return 0;
+}
+
 export function detectFormat(headers: string[]): TraceInputFormat {
   const lower = new Set(headers.map((h) => h.trim().toLowerCase()));
   if (lower.has('event_type') && lower.has('event_time') && lower.has('case_id')) {
-    return 'ss01-event-log';
+    return 'timestamped-event-log';
   }
   return 'case-register';
 }
 
-function matchHeader(headers: string[], candidates: string[]): string {
-  const normalized = headers.map((h) => ({
-    raw: h,
-    clean: h.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_'),
-  }));
-  for (const cand of candidates) {
-    const exact = normalized.find((h) => h.clean === cand);
-    if (exact) return exact.raw;
-  }
-  for (const cand of candidates) {
-    const partial = normalized.find((h) => h.clean.includes(cand));
-    if (partial) return partial.raw;
-  }
-  return '';
-}
-
 export function suggestColumnMapping(headers: string[]): CaseRegisterColumnMapping {
-  return {
-    caseId: matchHeader(headers, ['case_id', 'ref', 'rfi_no', 'submittal_no', 'document_id', 'doc_no', 'id', 'number']),
-    requestDate: matchHeader(headers, ['request_date', 'date_raised', 'created_date', 'raised_date', 'requested', 'open_date', 'date_created']),
-    firstSubmittedDate: matchHeader(headers, ['first_submitted_date', 'submitted_date', 'date_submitted', 'submission_date', 'submitted']),
-    reviewStartedDate: matchHeader(headers, ['review_started_date', 'review_start', 'check_start', 'date_review_started']),
-    approvedReleasedDate: matchHeader(headers, ['approved_released_date', 'approved_date', 'closed_date', 'date_closed', 'release_date', 'issued_date', 'completed_date']),
-    status: matchHeader(headers, ['status', 'state', 'outcome', 'workflow_status']),
-    reworkCycles: matchHeader(headers, ['rework_cycles', 'revisions', 'returns', 'cycles', 'revision_count', 'resubmissions']),
-    authorMinutes: matchHeader(headers, ['author_minutes', 'drafting_minutes', 'prep_minutes', 'production_minutes']),
-    reviewerMinutes: matchHeader(headers, ['reviewer_minutes', 'review_minutes', 'checking_minutes']),
-    discipline: matchHeader(headers, ['discipline', 'package', 'trade', 'category', 'team']),
-  };
+  return mapHeadersWithProfile(headers, 'auto');
 }
 
-export function parseCsvText(text: string): ParsedRawTable {
-  const parsed = Papa.parse<Record<string, string>>(text.trim(), {
+function buildParsedSheet(sheetName: string, csvText: string): ParsedSheetTable {
+  const parsed = Papa.parse<Record<string, string>>(csvText.trim(), {
     header: true,
     skipEmptyLines: true,
   });
@@ -110,11 +172,30 @@ export function parseCsvText(text: string): ParsedRawTable {
     Object.values(row).some((v) => String(v ?? '').trim().length > 0),
   );
   const detectedFormat = detectFormat(headers);
+  const suggestedMapping = suggestColumnMapping(headers);
+  const dateCols = [
+    suggestedMapping.requestDate,
+    suggestedMapping.firstSubmittedDate,
+    suggestedMapping.reviewStartedDate,
+    suggestedMapping.approvedReleasedDate,
+  ].filter(Boolean);
+  const detectedDateOrder = detectDateOrderFromRows(rows, dateCols.length > 0 ? dateCols : headers);
+
   return {
+    sheetName,
     headers,
     rows,
     detectedFormat,
-    suggestedMapping: suggestColumnMapping(headers),
+    suggestedMapping,
+    detectedDateOrder,
+  };
+}
+
+export function parseCsvText(text: string, sheetName = 'Sheet1'): ParsedRawTable {
+  const sheet = buildParsedSheet(sheetName, text);
+  return {
+    ...sheet,
+    sheetNames: [sheetName],
   };
 }
 
@@ -124,10 +205,25 @@ export async function parseUploadedFile(file: File): Promise<ParsedRawTable> {
     const XLSX = await import('xlsx');
     const buf = await file.arrayBuffer();
     const workbook = XLSX.read(buf, { type: 'array', raw: false });
-    const firstSheetName = workbook.SheetNames[0];
-    const sheet = workbook.Sheets[firstSheetName];
-    const csvText = XLSX.utils.sheet_to_csv(sheet);
-    return parseCsvText(csvText);
+    const sheetNames = workbook.SheetNames;
+    const allSheets: Record<string, ParsedSheetTable> = {};
+
+    for (const name of sheetNames) {
+      const sheet = workbook.Sheets[name];
+      const csvText = XLSX.utils.sheet_to_csv(sheet);
+      allSheets[name] = buildParsedSheet(name, csvText);
+    }
+
+    // Prefer the first sheet that actually contains data rows
+    const firstNonEmpty =
+      sheetNames.find((name) => allSheets[name].rows.length > 0) ?? sheetNames[0];
+    const primary = allSheets[firstNonEmpty];
+
+    return {
+      ...primary,
+      sheetNames,
+      allSheets,
+    };
   }
   const text = await file.text();
   return parseCsvText(text);
@@ -148,11 +244,21 @@ function classifyStatus(
     s.includes('approv') ||
     s.includes('issued') ||
     s.includes('closed') ||
-    s.includes('complete')
+    s.includes('complete') ||
+    s === 'a' ||
+    s === 'status a'
   ) {
     return 'accepted';
   }
-  if (s.includes('return') || s.includes('reject') || s.includes('rework') || s.includes('revise')) {
+  if (
+    s.includes('return') ||
+    s.includes('reject') ||
+    s.includes('rework') ||
+    s.includes('revise') ||
+    s.includes('resubmit') ||
+    s === 'c' ||
+    s === 'status c'
+  ) {
     return 'returned';
   }
   if (reworkCycles > 0 && approvedMs === null) {
@@ -163,7 +269,7 @@ function classifyStatus(
 
 /**
  * Computes union length (in days) of overlapping [startMs, endMs] active intervals.
- * Preserves SS-01 §3 distinction between elapsed active case time and summed labour minutes.
+ * Preserves the distinction between elapsed active case time and summed labour minutes.
  */
 export function computeUnionIntervalsDays(intervals: Array<{ start: number; end: number }>): number {
   const valid = intervals
@@ -192,6 +298,7 @@ export function computeUnionIntervalsDays(intervals: Array<{ start: number; end:
 export function normalizeCaseRegisterRows(
   rows: Record<string, string>[],
   mapping: CaseRegisterColumnMapping,
+  dateOrderPreference: DateOrderPreference = 'auto',
 ): { cases: NormalizedTraceCase[]; issues: DataQualityIssue[] } {
   const issues: DataQualityIssue[] = [];
   const cases: NormalizedTraceCase[] = [];
@@ -199,6 +306,18 @@ export function normalizeCaseRegisterRows(
   const duplicateIds: string[] = [];
   const missingRequestIds: string[] = [];
   const invertedOrderIds: string[] = [];
+
+  const dateCols = [
+    mapping.requestDate,
+    mapping.firstSubmittedDate,
+    mapping.reviewStartedDate,
+    mapping.approvedReleasedDate,
+  ].filter(Boolean);
+
+  const effectiveDateOrder: 'dmy' | 'mdy' =
+    dateOrderPreference === 'auto'
+      ? detectDateOrderFromRows(rows, dateCols)
+      : dateOrderPreference;
 
   rows.forEach((row, idx) => {
     const rawId = mapping.caseId ? String(row[mapping.caseId] ?? '').trim() : '';
@@ -209,15 +328,21 @@ export function normalizeCaseRegisterRows(
     }
     seenIds.add(caseId);
 
-    const requestMs = parseFlexibleDateMs(mapping.requestDate ? row[mapping.requestDate] : '');
+    const requestMs = parseFlexibleDateMs(
+      mapping.requestDate ? row[mapping.requestDate] : '',
+      effectiveDateOrder,
+    );
     const firstSubmittedMs = parseFlexibleDateMs(
       mapping.firstSubmittedDate ? row[mapping.firstSubmittedDate] : '',
+      effectiveDateOrder,
     );
     const reviewStartedMs = parseFlexibleDateMs(
       mapping.reviewStartedDate ? row[mapping.reviewStartedDate] : '',
+      effectiveDateOrder,
     );
     const approvedRawMs = parseFlexibleDateMs(
       mapping.approvedReleasedDate ? row[mapping.approvedReleasedDate] : '',
+      effectiveDateOrder,
     );
 
     const effectiveRequestMs = requestMs ?? firstSubmittedMs;
@@ -227,14 +352,12 @@ export function normalizeCaseRegisterRows(
     }
 
     const rawStatus = mapping.status ? String(row[mapping.status] ?? '') : '';
-    const reworkCycles = Math.max(
-      0,
-      Math.round(parseOptionalNumber(mapping.reworkCycles ? row[mapping.reworkCycles] : '') ?? 0),
-    );
+    const reworkCycles = parseReworkCycles(mapping.reworkCycles ? row[mapping.reworkCycles] : '');
     const status = classifyStatus(rawStatus, approvedRawMs, reworkCycles);
 
     const approvedReleasedMs = status === 'accepted' ? approvedRawMs : null;
-    const cancelledMs = status === 'cancelled' ? approvedRawMs ?? firstSubmittedMs ?? effectiveRequestMs : null;
+    const cancelledMs =
+      status === 'cancelled' ? approvedRawMs ?? firstSubmittedMs ?? effectiveRequestMs : null;
 
     // Validate chronological order
     const subMs = firstSubmittedMs ?? effectiveRequestMs;
@@ -273,9 +396,14 @@ export function normalizeCaseRegisterRows(
     }
 
     let reworkWaitDays: number | null = null;
-    if (approvedReleasedMs !== null && reviewStartedMs !== null && approvedReleasedMs >= reviewStartedMs) {
+    if (
+      approvedReleasedMs !== null &&
+      reviewStartedMs !== null &&
+      approvedReleasedMs >= reviewStartedMs
+    ) {
       const postReviewStartDays = (approvedReleasedMs - reviewStartedMs) / MS_PER_DAY;
-      const activeRevDays = reviewerMinutes !== null ? reviewerMinutes / (8 * 60) : Math.min(1, postReviewStartDays);
+      const activeRevDays =
+        reviewerMinutes !== null ? reviewerMinutes / (8 * 60) : Math.min(1, postReviewStartDays);
       if (reworkCycles > 0) {
         reworkWaitDays = Math.max(0, postReviewStartDays - activeRevDays);
       } else {
@@ -343,10 +471,10 @@ export function normalizeCaseRegisterRows(
 }
 
 /**
- * Normalises SS-01 Event-Log CSV rows (events-template.csv + additive SS-01 fields).
+ * Normalises timestamped event-log CSV rows.
  * Keeps resubmissions linked to the same case_id as distinct review visits.
  */
-export function normalizeSs01EventLogRows(
+export function normalizeEventLogRows(
   rows: Record<string, string>[],
 ): { cases: NormalizedTraceCase[]; issues: DataQualityIssue[] } {
   const issues: DataQualityIssue[] = [];
@@ -368,7 +496,7 @@ export function normalizeSs01EventLogRows(
       .map((r) => ({
         row: r,
         type: String(r.event_type ?? '').trim().toUpperCase(),
-        ms: parseFlexibleDateMs(r.event_time),
+        ms: parseFlexibleDateMs(r.event_time, 'dmy'),
         visitId: String(r.visit_id ?? '').trim(),
       }))
       .filter((e): e is typeof e & { ms: number } => e.ms !== null)
@@ -405,7 +533,7 @@ export function normalizeSs01EventLogRows(
       reviewStartCount > 1 ? reviewStartCount - 1 : 0,
     );
 
-    // Pair active intervals for union-of-intervals calculation (SS-01 §3)
+    // Pair active intervals for union-of-intervals calculation
     const activeIntervals: Array<{ start: number; end: number }> = [];
     let prodStart: number | null = null;
     let revStart: number | null = null;
@@ -414,7 +542,9 @@ export function normalizeSs01EventLogRows(
       if (ev.type === 'PRODUCTION_STARTED' || ev.type === 'REWORK_STARTED') {
         prodStart = ev.ms;
       } else if (
-        (ev.type === 'PRODUCTION_FINISHED' || ev.type === 'SUBMITTED' || ev.type === 'RESUBMITTED') &&
+        (ev.type === 'PRODUCTION_FINISHED' ||
+          ev.type === 'SUBMITTED' ||
+          ev.type === 'RESUBMITTED') &&
         prodStart !== null
       ) {
         activeIntervals.push({ start: prodStart, end: ev.ms });
@@ -496,7 +626,7 @@ export function normalizeSs01EventLogRows(
     issues.push({
       severity: 'error',
       code: 'EVENT_MISSING_TIMESTAMP',
-      message: `${missingTimeIds.length} case(s) had no valid ISO event timestamps.`,
+      message: `${missingTimeIds.length} case(s) had no valid event timestamps.`,
       affectedCaseIds: missingTimeIds,
     });
   }

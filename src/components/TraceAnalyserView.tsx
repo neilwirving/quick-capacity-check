@@ -10,7 +10,7 @@ import {
 import { analyzeTraceCases } from '../trace/metrics';
 import {
   normalizeCaseRegisterRows,
-  normalizeSs01EventLogRows,
+  normalizeEventLogRows,
   parseCsvText,
   parseUploadedFile,
   type ParsedRawTable,
@@ -18,7 +18,7 @@ import {
 import type { CaseRegisterColumnMapping, TraceAnalysisResult } from '../trace/schema';
 import {
   BLANK_CASE_REGISTER_TEMPLATE_CSV,
-  SS01_EVENT_LOG_TEMPLATE_CSV,
+  EVENT_LOG_TEMPLATE_CSV,
   SYNTHETIC_28_CASE_REGISTER_CSV,
 } from '../trace/syntheticFixture';
 import { triggerTextDownload } from '../utils/briefExporter';
@@ -85,12 +85,12 @@ export function TraceAnalyserView({
         setParseError('The file contained no data rows. Check the header row and try again.');
         return;
       }
-      if (parsed.detectedFormat === 'ss01-event-log') {
-        const { cases, issues } = normalizeSs01EventLogRows(parsed.rows);
+      if (parsed.detectedFormat === 'timestamped-event-log') {
+        const { cases, issues } = normalizeEventLogRows(parsed.rows);
         const result = analyzeTraceCases(cases, issues, {
           sourceLabel: file.name,
           isSynthetic: false,
-          detectedFormat: 'ss01-event-log',
+          detectedFormat: 'timestamped-event-log',
         });
         onTraceLoaded(result);
       } else {
@@ -237,7 +237,7 @@ export function TraceAnalyserView({
             onClick={() =>
               triggerTextDownload(
                 'timestamped-event-log-template.csv',
-                SS01_EVENT_LOG_TEMPLATE_CSV,
+                EVENT_LOG_TEMPLATE_CSV,
                 'text/csv;charset=utf-8',
               )
             }
@@ -296,7 +296,7 @@ export function TraceAnalyserView({
             <div>
               <div className="sheet-kicker">
                 Trace Loaded ·{' '}
-                {trace.detectedFormat === 'ss01-event-log'
+                {trace.detectedFormat === 'timestamped-event-log'
                   ? 'Timestamped Event Log'
                   : 'Case Register'}{' '}
                 · Window {trace.massBalance.windowStartIso} → {trace.massBalance.windowEndIso} (

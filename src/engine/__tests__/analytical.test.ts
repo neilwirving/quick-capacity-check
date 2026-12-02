@@ -96,4 +96,21 @@ describe('Analytical queueing equations and conservation invariants', () => {
     expect(snap.acceptedCumulative).toBe(24);
     expect(snap.weeklyNetGrowth).toBe(12);
   });
+
+  it('expands sustainable review capacity when reallocated review hours are added under intervention', () => {
+    const base = getPresetById('steady-design-drawings').inputs;
+    const withReallocation = {
+      ...base,
+      extraReviewHoursPerWeek: 10,
+    };
+    const baselineRegime = computeAnalyticalRegime(withReallocation, false);
+    const interventionRegime = computeAnalyticalRegime(withReallocation, true);
+
+    expect(baselineRegime.totalAvailableReviewHoursPerWeek).toBe(20);
+    expect(interventionRegime.totalAvailableReviewHoursPerWeek).toBe(30);
+    expect(interventionRegime.offeredLoadRho).toBeCloseTo(
+      baselineRegime.offeredLoadRho * (20 / 30),
+      8,
+    );
+  });
 });

@@ -156,12 +156,12 @@ export function diagnoseConstraint(
     };
   }
 
-  // 4. Near-Saturation Assurance Queue (0.80 <= ρ < 1.0)
+  // 4. Near-Saturation Assurance Queue (80% <= load < 100%)
   if (analytical.regime === 'near-saturation') {
     return {
       constraintClass: 'ASSURANCE_NEAR_SATURATION',
       headline: 'Near-Saturation Knee — Small Volume Spikes Trigger Steep Wait Times',
-      summary: `Offered review load is ${(analytical.offeredLoadRho * 100).toFixed(0)}% (p50 ${intervention.elapsedDaysP50.toFixed(1)}d, p90 ${intervention.elapsedDaysP90.toFixed(1)}d). Near saturation, the queue-wait multiplier ρ/(1−ρ) climbs steeply: even a modest AI-driven submission lift pushes this workflow into overload.`,
+      summary: `Offered review load is ${(analytical.offeredLoadRho * 100).toFixed(0)}% (p50 ${intervention.elapsedDaysP50.toFixed(1)}d, p90 ${intervention.elapsedDaysP90.toFixed(1)}d). Above 80% load, queue waiting climbs sharply rather than linearly: even a modest AI-driven submission lift pushes this workflow into overload.`,
       severity: 'caution',
       dominantCapacity: 'Assurance',
       focusingSteps: [
@@ -177,12 +177,12 @@ export function diagnoseConstraint(
         {
           step: '3. Subordinate',
           guidance:
-            'Avoid using AI to multiply submitted alternatives until buffer checking capacity exists; hold arrival variability (c_a) down.',
+            'Avoid using AI to multiply submitted alternatives until buffer checking capacity exists; keep weekly submission cadence steady.',
         },
         {
           step: '4. Elevate',
           guidance:
-            'Test hybrid pre-checking (deterministic IDS/schema/completeness rules + targeted human judgement) or redirect a slice of saved production time into structured peer checking.',
+            'Test hybrid pre-checking (deterministic completeness rules + targeted human judgement) or redirect a slice of saved production time into structured peer checking.',
         },
         {
           step: '5. Reassess',
@@ -203,7 +203,7 @@ export function diagnoseConstraint(
     return {
       constraintClass: 'HIGH_VARIABILITY_WAIT',
       headline: 'Variability-Driven Queues — Bursty Arrivals & Uneven Packages Dominate Wait',
-      summary: `Even at ${(analytical.offeredLoadRho * 100).toFixed(0)}% review load, queue waiting accounts for ${(waitShare * 100).toFixed(0)}% of elapsed cycle time because arrival/service variability (c_a=${inputs.arrivalCv.toFixed(1)}, c_s=${inputs.serviceCv.toFixed(1)}) creates periodic pile-ups.`,
+      summary: `Even at ${(analytical.offeredLoadRho * 100).toFixed(0)}% review load, queue waiting accounts for ${(waitShare * 100).toFixed(0)}% of elapsed cycle time because bursty arrivals and uneven package sizes (volatility ${inputs.arrivalCv.toFixed(1)}) create periodic pile-ups.`,
       severity: 'caution',
       dominantCapacity: 'Assurance',
       focusingSteps: [
