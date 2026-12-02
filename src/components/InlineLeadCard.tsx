@@ -132,9 +132,15 @@ export function InlineLeadCard({
         )}
 
         <div className="inline-lead-footer">
-          <span className="inline-privacy-note">
-            <ShieldCheck size={13} /> Zero project data or uploaded files leave your browser.
-          </span>
+          <div>
+            <span className="inline-privacy-note">
+              <ShieldCheck size={13} /> Zero project data or uploaded files leave your browser.
+            </span>
+            <div className="control-hint" style={{ marginTop: 2 }}>
+              We’ll only use your email for this brief and occasional construction capacity
+              resources — unsubscribe anytime.
+            </div>
+          </div>
           <button type="submit" className="btn btn-primary" disabled={submitting}>
             <Mail size={14} /> {submitting ? 'Unlocking…' : 'Unlock Executive Brief & Templates'}
           </button>

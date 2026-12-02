@@ -210,6 +210,10 @@ export function BriefExportModal({
               <ShieldCheck size={14} />
               <span>Zero project data or CSV contents are ever transmitted.</span>
             </div>
+            <p className="control-hint" style={{ marginTop: 4 }}>
+              We’ll only use your email for this brief and occasional construction capacity
+              resources — unsubscribe anytime.
+            </p>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
               <button type="button" className="btn" onClick={onClose}>
