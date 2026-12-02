@@ -1,27 +1,42 @@
 import { useRef, useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileSpreadsheet,
   FileText,
   ShieldCheck,
+  SlidersHorizontal,
   Upload,
 } from 'lucide-react';
-import { analyzeTraceCases } from '../trace/metrics';
+import type { CdeProfileId } from '../trace/cdeProfiles';
+import {
+  analyzeTraceCases,
+  estimateTraceReviewerCalibration,
+  type TraceReviewerCalibration,
+} from '../trace/metrics';
 import {
   normalizeCaseRegisterRows,
   normalizeEventLogRows,
   parseCsvText,
   parseUploadedFile,
   type ParsedRawTable,
+  type ParsedSheetTable,
 } from '../trace/parser';
-import type { CaseRegisterColumnMapping, TraceAnalysisResult } from '../trace/schema';
+import type {
+  CaseRegisterColumnMapping,
+  DateOrderPreference,
+  TraceAnalysisResult,
+} from '../trace/schema';
 import {
   BLANK_CASE_REGISTER_TEMPLATE_CSV,
   EVENT_LOG_TEMPLATE_CSV,
   SYNTHETIC_28_CASE_REGISTER_CSV,
 } from '../trace/syntheticFixture';
+import { trackEvent } from '../utils/analytics';
 import { triggerTextDownload } from '../utils/briefExporter';
+import { TraceCycleDistributionChart, TraceStageBreakdownChart } from './Charts';
 import { ColumnMapperModal } from './ColumnMapperModal';
 import { HowToStrip, type HowToStep } from './HowToStrip';
 import { InlineLeadCard } from './InlineLeadCard';
@@ -34,36 +49,55 @@ const MODE_B_STEPS: HowToStep[] = [
   },
   {
     number: '02',
-    title: 'Drop your file & map columns locally',
-    body: 'Nothing is uploaded—parsing runs inside your browser. Match your date and status headers in the mapper, or click “Load Sample 28-Case Register” to explore first.',
+    title: 'Drop your file & pick a CDE preset locally',
+    body: 'Nothing is uploaded—parsing runs inside your browser. Choose a 1-click CDE mapping profile and UK/US date order, or click “Load Sample 28-Case Register” to explore first.',
   },
   {
     number: '03',
-    title: 'Spot where calendar days sit & simulate fixes',
-    body: 'Compare drafting time vs review queue wait vs rework loops, then click “Simulate AI Interventions on These Numbers” to stress-test solutions on your own rates.',
+    title: 'See where calendar days sit & seed Mode A',
+    body: 'Inspect observed stage splits and open-case ageing, confirm your reviewer headcount and weekly checking hours, and stress-test AI levers directly on your own rates.',
   },
 ];
 
 interface Props {
   trace: TraceAnalysisResult | null;
   onTraceLoaded: (result: TraceAnalysisResult) => void;
-  onSeedSimulator: (result: TraceAnalysisResult) => void;
+  onSeedSimulator: (result: TraceAnalysisResult, calibration: TraceReviewerCalibration) => void;
+  briefUnlocked: boolean;
+  onBriefUnlocked: () => void;
   onOpenExport: () => void;
+  onOpenWalkthrough: () => void;
 }
 
 export function TraceAnalyserView({
   trace,
   onTraceLoaded,
   onSeedSimulator,
+  briefUnlocked,
+  onBriefUnlocked,
   onOpenExport,
+  onOpenWalkthrough,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [pendingUpload, setPendingUpload] = useState<{
     fileName: string;
     parsed: ParsedRawTable;
   } | null>(null);
+
+  // Transparent reviewer calibration state (synced whenever a new trace is loaded)
+  const [calibration, setCalibration] = useState<TraceReviewerCalibration>({
+    reviewerCount: 1,
+    availableReviewHoursPerWeek: 16,
+    reviewHoursPerItem: 1.5,
+  });
+
+  const applyLoadedTrace = (result: TraceAnalysisResult) => {
+    setCalibration(estimateTraceReviewerCalibration(result));
+    onTraceLoaded(result);
+  };
 
   const loadSyntheticExample = () => {
     setParseError(null);
@@ -74,7 +108,8 @@ export function TraceAnalyserView({
       isSynthetic: true,
       detectedFormat: 'case-register',
     });
-    onTraceLoaded(result);
+    trackEvent('trace_sample_loaded', { cases: result.totalCases });
+    applyLoadedTrace(result);
   };
 
   const handleFile = async (file: File) => {
@@ -92,7 +127,8 @@ export function TraceAnalyserView({
           isSynthetic: false,
           detectedFormat: 'timestamped-event-log',
         });
-        onTraceLoaded(result);
+        trackEvent('trace_file_parsed', { format: 'event_log', cases: result.totalCases });
+        applyLoadedTrace(result);
       } else {
         setPendingUpload({ fileName: file.name, parsed });
       }
@@ -105,70 +141,41 @@ export function TraceAnalyserView({
     }
   };
 
-  const handleMappingConfirmed = (mapping: CaseRegisterColumnMapping) => {
+  const handleMappingConfirmed = (payload: {
+    sheet: ParsedSheetTable;
+    mapping: CaseRegisterColumnMapping;
+    dateOrder: DateOrderPreference;
+    profileId: CdeProfileId;
+  }) => {
     if (!pendingUpload) return;
-    const { cases, issues } = normalizeCaseRegisterRows(pendingUpload.parsed.rows, mapping);
+    const { cases, issues } = normalizeCaseRegisterRows(
+      payload.sheet.rows,
+      payload.mapping,
+      payload.dateOrder,
+    );
+    const labelSuffix =
+      pendingUpload.parsed.sheetNames.length > 1 ? ` · ${payload.sheet.sheetName}` : '';
     const result = analyzeTraceCases(cases, issues, {
-      sourceLabel: pendingUpload.fileName,
+      sourceLabel: `${pendingUpload.fileName}${labelSuffix}`,
       isSynthetic: false,
       detectedFormat: 'case-register',
     });
-    onTraceLoaded(result);
+    trackEvent('trace_cde_profile_applied', { profile: payload.profileId });
+    trackEvent('trace_file_parsed', { format: 'case_register', cases: result.totalCases });
+    applyLoadedTrace(result);
     setPendingUpload(null);
   };
 
   return (
     <div>
-      <HowToStrip title="How to run a 20–30 case local trace (3 steps)" steps={MODE_B_STEPS} />
+      <HowToStrip
+        title="How to run a 20–30 case local trace (3 steps)"
+        steps={MODE_B_STEPS}
+        defaultOpen={false}
+        onOpenWalkthrough={onOpenWalkthrough}
+      />
 
-      {/* Plain-language Why Mode B Exists & What to Include Guide */}
-      <section className="sheet export-guide-card" aria-label="Why Mode B exists and what to export">
-        <div className="export-guide-grid">
-          <div>
-            <div className="sheet-kicker" style={{ color: 'var(--teal)' }}>
-              Why Mode B Exists
-            </div>
-            <h3 style={{ marginBottom: 6 }}>Check Real Project Data Before Buying AI</h3>
-            <p className="export-guide-text">
-              Guessing numbers in a simulator is a useful start, but teams almost always
-              underestimate how long drawings, RFIs, and submittals sit waiting in inboxes or stuck
-              in rework loops. Tracing <strong>20–30 consecutive real items</strong> from your own
-              project register separates hands-on work from waiting time—so you fix the real
-              bottleneck instead of speeding up the wrong step.
-            </p>
-            <p className="export-guide-text" style={{ marginTop: 8 }}>
-              <strong>Important:</strong> Export items in a row and{' '}
-              <strong>keep open, returned, and cancelled cases in the sheet</strong>. Filtering to
-              “closed only” hides stuck items and makes your turnaround look artificially fast.
-            </p>
-          </div>
-
-          <div className="export-checklist-box">
-            <div className="sheet-kicker">What to Include in Your CSV or Excel Export</div>
-            <ul className="export-checklist">
-              <li>
-                <strong>Essential columns:</strong> An anonymised Reference/ID (e.g.{' '}
-                <span className="mono">RFI-104</span>), Date Requested/Raised, Date First Submitted,
-                Date Approved/Issued (leave blank if still open), and Status (Accepted, Open,
-                Returned, or Cancelled).
-              </li>
-              <li>
-                <strong>Helpful optional columns:</strong> Date Review Started (separates inbox wait
-                from active checking), Number of Rework Cycles (e.g. <span className="mono">0</span>
-                , <span className="mono">1</span>, <span className="mono">2</span>), Discipline/Trade
-                (e.g. MEP, Structural), and rough Author/Reviewer minutes.
-              </li>
-              <li>
-                <strong>What to leave out:</strong> You can delete client names, project titles,
-                descriptions, and commercial figures before exporting. Everything is processed
-                locally in your browser and never leaves your device.
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* Upload & Templates Strip */}
+      {/* Upload & Templates Strip (above the fold!) */}
       <section
         className={`dropzone ${dragOver ? 'drag-over' : ''}`}
         onDragOver={(e) => {
@@ -200,11 +207,11 @@ export function TraceAnalyserView({
             100% LOCAL BROWSER PROCESSING — ZERO PROJECT DATA UPLOADED
           </span>
         </div>
-        <h2 style={{ marginTop: 8 }}>Trace 20–30 Consecutive Comparable Construction Cases</h2>
-        <p style={{ marginTop: 6, color: 'var(--ink-secondary)', maxWidth: 680, marginInline: 'auto' }}>
+        <h2 style={{ marginTop: 8 }}>Trace 20–30 Consecutive Construction Cases</h2>
+        <p style={{ marginTop: 6, color: 'var(--ink-secondary)', maxWidth: 690, marginInline: 'auto' }}>
           Drop an anonymised CSV or Excel export from Aconex, Procore, Autodesk Construction Cloud,
-          Viewpoint or a timestamped event log. Open, returned and cancelled items are preserved
-          under finite-window occupancy accounting.
+          Viewpoint or a timestamped event log. Include open, returned and cancelled items so stuck
+          work is never hidden.
         </p>
 
         <div className="dropzone-actions">
@@ -229,7 +236,7 @@ export function TraceAnalyserView({
               )
             }
           >
-            <Download size={14} /> Case Register CSV Template
+            <Download size={14} /> Case Register Template
           </button>
           <button
             type="button"
@@ -242,7 +249,27 @@ export function TraceAnalyserView({
               )
             }
           >
-            <Download size={14} /> Event-Log CSV Template
+            <Download size={14} /> Event-Log Template
+          </button>
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            className="text-link-btn"
+            onClick={() => setGuideOpen((v) => !v)}
+            aria-expanded={guideOpen}
+          >
+            {guideOpen ? (
+              <>
+                Hide export checklist &amp; column tips <ChevronUp size={13} />
+              </>
+            ) : (
+              <>
+                What columns to export from Aconex / Procore / ACC / Viewpoint?{' '}
+                <ChevronDown size={13} />
+              </>
+            )}
           </button>
         </div>
 
@@ -252,6 +279,56 @@ export function TraceAnalyserView({
           </div>
         )}
       </section>
+
+      {guideOpen && (
+        <section
+          className="sheet export-guide-card"
+          style={{ marginTop: 14 }}
+          aria-label="What to export for Mode B"
+        >
+          <div className="export-guide-grid">
+            <div>
+              <div className="sheet-kicker" style={{ color: 'var(--teal)' }}>
+                Why Trace Real Cases First
+              </div>
+              <h3 style={{ marginBottom: 6 }}>Separate Hands-On Work from Inbox Waiting</h3>
+              <p className="export-guide-text">
+                Teams routinely underestimate how long drawings, RFIs, and submittals sit waiting
+                before review or bounce back through rework loops. Tracing{' '}
+                <strong>20–30 consecutive real items</strong> locates the true bottleneck before you
+                buy AI tools.
+              </p>
+              <p className="export-guide-text" style={{ marginTop: 8 }}>
+                <strong>Important:</strong> Keep{' '}
+                <strong>open, returned, and cancelled cases in the sheet</strong>. Filtering to
+                “closed only” hides stuck work and makes turnaround look artificially fast.
+              </p>
+            </div>
+
+            <div className="export-checklist-box">
+              <div className="sheet-kicker">What to Include in Your CSV or Excel Export</div>
+              <ul className="export-checklist">
+                <li>
+                  <strong>Essential columns:</strong> An anonymised Reference/ID (e.g.{' '}
+                  <span className="mono">RFI-104</span>), Date Raised/Created, Date Submitted, Date
+                  Approved/Closed (blank if still open), and Status (Accepted, Open, Returned,
+                  Cancelled).
+                </li>
+                <li>
+                  <strong>Helpful optional columns:</strong> Review Started Date (separates inbox
+                  wait from active checking), Revision/Rework Cycles, Discipline/Package, and rough
+                  Author/Reviewer minutes.
+                </li>
+                <li>
+                  <strong>What to strip out:</strong> Delete client names, project titles,
+                  descriptions, and commercial figures before exporting. Everything runs locally in
+                  your browser.
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+      )}
 
       {pendingUpload && (
         <ColumnMapperModal
@@ -263,7 +340,7 @@ export function TraceAnalyserView({
       )}
 
       {trace && (
-        <div style={{ marginTop: 22 }}>
+        <div style={{ marginTop: 20 }}>
           {trace.isSynthetic && (
             <div className="synthetic-watermark">
               <div>
@@ -281,44 +358,110 @@ export function TraceAnalyserView({
             </div>
           )}
 
-          {/* Action Banner */}
-          <div
-            className="sheet"
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 16,
-              flexWrap: 'wrap',
-              marginBottom: 18,
-            }}
-          >
+          {/* Trace Diagnosis Banner */}
+          <div className={`regime-banner ${trace.diagnosis.severity}`}>
             <div>
-              <div className="sheet-kicker">
-                Trace Loaded ·{' '}
+              <div className="sheet-kicker" style={{ color: 'var(--ink-secondary)' }}>
+                {trace.sourceLabel} ·{' '}
                 {trace.detectedFormat === 'timestamped-event-log'
                   ? 'Timestamped Event Log'
                   : 'Case Register'}{' '}
                 · Window {trace.massBalance.windowStartIso} → {trace.massBalance.windowEndIso} (
                 {trace.massBalance.windowDays.toFixed(0)} calendar days)
               </div>
-              <h2>{trace.sourceLabel}</h2>
+              <div className="regime-title" style={{ marginTop: 2 }}>
+                {trace.diagnosis.headline}
+              </div>
+              <p className="regime-desc">{trace.diagnosis.summary}</p>
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => onSeedSimulator(trace)}
-              >
-                Simulate AI Interventions on These Numbers <ArrowRight size={15} />
-              </button>
-              <button type="button" className="btn" onClick={onOpenExport}>
-                <FileText size={15} /> Export Brief
-              </button>
+            <div className="regime-metrics">
+              <div>
+                <div className="regime-stat-label">Dominant Stage</div>
+                <div className="regime-stat-val">{trace.diagnosis.dominantStage}</div>
+              </div>
+              <div>
+                <div className="regime-stat-label">Open at Close</div>
+                <div className="regime-stat-val">
+                  {trace.openCases}/{trace.totalCases}
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <button type="button" className="btn btn-sm btn-ink" onClick={onOpenExport}>
+                  <FileText size={14} /> Preview &amp; Export Brief
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* 4-KPI Summary Grid */}
+          {/* Transparent Mode B -> Mode A Calibration Card */}
+          <section className="sheet calibration-bar" aria-label="Calibrate Mode A simulator from trace">
+            <div className="calibration-copy">
+              <div className="sheet-kicker" style={{ color: 'var(--teal)' }}>
+                <SlidersHorizontal size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                Stress-Test AI &amp; Review Fixes on These Real Numbers
+              </div>
+              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)', marginTop: 2 }}>
+                Observed from trace:{' '}
+                <strong className="mono">{trace.littleArrivalRatePerWeek.toFixed(1)} items/wk</strong>
+                , <strong className="mono">{trace.firstPassAcceptancePct.toFixed(0)}%</strong>{' '}
+                first-pass. Confirm your checking team capacity below before opening Mode A:
+              </p>
+            </div>
+
+            <div className="calibration-inputs">
+              <div className="form-field">
+                <label htmlFor="cal-reviewers">Reviewers</label>
+                <input
+                  id="cal-reviewers"
+                  type="number"
+                  min={1}
+                  max={8}
+                  className="field-input"
+                  value={calibration.reviewerCount}
+                  onChange={(e) =>
+                    setCalibration((prev) => ({
+                      ...prev,
+                      reviewerCount: Math.min(8, Math.max(1, Number(e.target.value) || 1)),
+                    }))
+                  }
+                />
+              </div>
+              <div className="form-field">
+                <label htmlFor="cal-hours">Checking hrs / reviewer / wk</label>
+                <input
+                  id="cal-hours"
+                  type="number"
+                  min={4}
+                  max={36}
+                  className="field-input"
+                  value={calibration.availableReviewHoursPerWeek}
+                  onChange={(e) =>
+                    setCalibration((prev) => ({
+                      ...prev,
+                      availableReviewHoursPerWeek: Math.min(
+                        36,
+                        Math.max(4, Number(e.target.value) || 4),
+                      ),
+                    }))
+                  }
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  trackEvent('trace_seeded_simulator', {
+                    reviewers: calibration.reviewerCount,
+                  });
+                  onSeedSimulator(trace, calibration);
+                }}
+              >
+                Simulate AI Fixes <ArrowRight size={15} />
+              </button>
+            </div>
+          </section>
+
+          {/* 4-KPI Summary Grid (plain construction labels) */}
           <div className="trace-kpi-grid">
             <div className="outcome-card">
               <div className="outcome-kicker">Accepted Release (p50 / p90)</div>
@@ -334,12 +477,11 @@ export function TraceAnalyserView({
             </div>
 
             <div className="outcome-card">
-              <div className="outcome-kicker">Finite-Window Little Check</div>
-              <div className="outcome-number">L = {trace.littleMeanWip.toFixed(1)}</div>
+              <div className="outcome-kicker">Avg Open Work in Window</div>
+              <div className="outcome-number">{trace.littleMeanWip.toFixed(1)} items</div>
               <div className="outcome-sub">
-                λ = {trace.littleArrivalRatePerWeek.toFixed(1)}/wk · W ={' '}
-                {trace.littleMeanResidenceDays.toFixed(1)}d (Area:{' '}
-                {trace.littleAreaItemDays.toFixed(0)} item-days)
+                Arrivals: {trace.littleArrivalRatePerWeek.toFixed(1)}/wk · Avg residence:{' '}
+                {trace.littleMeanResidenceDays.toFixed(1)}d (Little’s Law check)
               </div>
             </div>
 
@@ -353,7 +495,7 @@ export function TraceAnalyserView({
             </div>
 
             <div className="outcome-card">
-              <div className="outcome-kicker">Flow Efficiency vs Labour</div>
+              <div className="outcome-kicker">Flow Efficiency vs. Labour</div>
               <div className="outcome-number">
                 {trace.activeCaseFlowEfficiencyPct !== null
                   ? `${trace.activeCaseFlowEfficiencyPct.toFixed(1)}%`
@@ -367,7 +509,30 @@ export function TraceAnalyserView({
             </div>
           </div>
 
-          {/* Mass Balance & Stage Breakdown */}
+          {/* Mode B Visual SVG Charts */}
+          <div className="charts-two-col">
+            <section className="sheet">
+              <div className="sheet-header">
+                <div>
+                  <div className="sheet-kicker">Observed Stage Share</div>
+                  <h3>Where Calendar Days Actually Sat</h3>
+                </div>
+              </div>
+              <TraceStageBreakdownChart trace={trace} />
+            </section>
+
+            <section className="sheet">
+              <div className="sheet-header">
+                <div>
+                  <div className="sheet-kicker">Turnaround Tail &amp; Open-Case Effect</div>
+                  <h3>Cycle-Time Distribution (Calendar Days)</h3>
+                </div>
+              </div>
+              <TraceCycleDistributionChart trace={trace} />
+            </section>
+          </div>
+
+          {/* Mass Balance & Stage Table / Open Ageing */}
           <div className="charts-two-col">
             <section className="sheet">
               <div className="sheet-header">
@@ -403,7 +568,7 @@ export function TraceAnalyserView({
                     </td>
                   </tr>
                   <tr>
-                    <td>Completed-only mean vs Finite-window W</td>
+                    <td>Completed-only mean vs. Window residence avg</td>
                     <td className="num">
                       {trace.naiveCompletedMeanDays.toFixed(1)}d vs{' '}
                       {trace.littleMeanResidenceDays.toFixed(1)}d
@@ -412,8 +577,8 @@ export function TraceAnalyserView({
                 </tbody>
               </table>
               <p className="control-hint" style={{ marginTop: 10 }}>
-                Conservation check: open_end ({trace.massBalance.openAtEnd}) = open_start (0) +
-                admitted ({trace.massBalance.admittedInWindow}) − exits (
+                Conservation check: open at close ({trace.massBalance.openAtEnd}) = open at start
+                (0) + admitted ({trace.massBalance.admittedInWindow}) − exits (
                 {trace.massBalance.exitsAccepted + trace.massBalance.exitsCancelled}).
               </p>
             </section>
@@ -422,7 +587,7 @@ export function TraceAnalyserView({
               <div className="sheet-header">
                 <div>
                   <div className="sheet-kicker">Observed Stage Averages &amp; Open Ageing</div>
-                  <h3>Where Calendar Time Accumulated</h3>
+                  <h3>Stage Means &amp; Unfinished Ageing</h3>
                 </div>
               </div>
 
@@ -435,7 +600,7 @@ export function TraceAnalyserView({
                 </thead>
                 <tbody>
                   <tr>
-                    <td>Request → First Submission (Production)</td>
+                    <td>Request → First Submission (Drafting / Prep)</td>
                     <td className="num">{trace.meanProductionDays.toFixed(1)}d</td>
                   </tr>
                   <tr>
@@ -549,9 +714,12 @@ export function TraceAnalyserView({
 
           <InlineLeadCard
             activeMode="trace"
-            diagnosedConstraint="LOCAL_TRACE_BASELINE"
+            diagnosedConstraint={trace.diagnosis.constraintClass}
+            diagnosedHeadline={trace.diagnosis.headline}
             workflowName={trace.sourceLabel}
-            onUnlocked={onOpenExport}
+            unlocked={briefUnlocked}
+            onUnlocked={onBriefUnlocked}
+            onOpenExport={onOpenExport}
           />
         </div>
       )}

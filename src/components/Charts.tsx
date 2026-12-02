@@ -1,5 +1,6 @@
 import { buildUtilisationCurvePoints } from '../engine/analytical';
 import type { SimulationComparison, WeeklySnapshot } from '../engine/types';
+import type { TraceAnalysisResult } from '../trace/schema';
 
 export function StageWaterfallChart({ comparison }: { comparison: SimulationComparison }) {
   const { baseline, intervention } = comparison;
@@ -30,8 +31,8 @@ export function StageWaterfallChart({ comparison }: { comparison: SimulationComp
         {rows.map((row, idx) => {
           const y = idx * 54 + 14;
           const segments = [
-            { val: row.data.productionDays, color: '#334E68', name: 'Production' },
-            { val: row.data.queueWaitDays, color: '#B42318', name: 'Queue wait' },
+            { val: row.data.productionDays, color: '#334E68', name: 'Drafting / prep' },
+            { val: row.data.queueWaitDays, color: '#B42318', name: 'Review queue wait' },
             { val: row.data.activeReviewDays, color: '#0E6B6B', name: 'Active review' },
             { val: row.data.reworkDays, color: '#D97706', name: 'Rework loop' },
           ];
@@ -92,7 +93,7 @@ export function StageWaterfallChart({ comparison }: { comparison: SimulationComp
       <div className="chart-legend">
         <span className="legend-item">
           <span className="legend-swatch" style={{ background: '#334E68' }} />
-          Production ({intervention.stageBreakdown.productionDays.toFixed(1)}d)
+          Drafting ({intervention.stageBreakdown.productionDays.toFixed(1)}d)
         </span>
         <span className="legend-item">
           <span className="legend-swatch" style={{ background: '#B42318' }} />
@@ -294,7 +295,7 @@ export function UtilisationCurveChart({
         viewBox={`0 0 ${width} ${height}`}
         className="svg-chart"
         role="img"
-        aria-label="Queue utilisation non-linearity curve showing baseline and intervention offered load"
+        aria-label="Queue utilisation curve showing baseline and intervention review load"
       >
         {/* Caution zone 80%-100% */}
         <rect
@@ -323,11 +324,11 @@ export function UtilisationCurveChart({
         <text
           x={xFor(1.0) + 4}
           y={pad.top + 11}
-          fontSize="9.5"
+          fontSize="9"
           fontFamily="IBM Plex Mono, monospace"
           fill="#B42318"
         >
-          ρ ≥ 1.0
+          100%+ Cap
         </text>
 
         {/* Grid lines */}
@@ -381,7 +382,7 @@ export function UtilisationCurveChart({
       <div className="chart-legend">
         <span className="legend-item">
           <span className="legend-swatch" style={{ background: '#14191F', borderRadius: '50%' }} />
-          Baseline ρ = {(baselineRho * 100).toFixed(0)}%
+          Baseline load: {(baselineRho * 100).toFixed(0)}%
         </span>
         <span className="legend-item">
           <span
@@ -392,12 +393,155 @@ export function UtilisationCurveChart({
               borderRadius: '50%',
             }}
           />
-          Intervention ρ = {(interventionRho * 100).toFixed(0)}%
+          With intervention: {(interventionRho * 100).toFixed(0)}%
         </span>
         <span className="legend-item" style={{ color: '#68737D' }}>
-          Hyperbolic multiplier ρ / (1 − ρ) (not exponential)
+          Queue wait multiplier rises steeply above 80% reviewer load
         </span>
       </div>
     </div>
+  );
+}
+
+/**
+ * Mode B vector SVG chart: observed stage breakdown bar showing where calendar days sit.
+ */
+export function TraceStageBreakdownChart({ trace }: { trace: TraceAnalysisResult }) {
+  const segments = [
+    { name: 'Drafting / prep', days: trace.meanProductionDays, color: '#334E68' },
+    { name: 'Review queue wait', days: trace.meanQueueWaitDays, color: '#B42318' },
+    { name: 'Active review', days: trace.meanActiveReviewDays, color: '#0E6B6B' },
+    { name: 'Rework & clarification', days: trace.meanReworkDays, color: '#D97706' },
+  ];
+  const totalDays = Math.max(
+    0.1,
+    segments.reduce((acc, s) => acc + Math.max(0, s.days), 0),
+  );
+
+  const width = 520;
+  const barLeft = 6;
+  const barWidth = 508;
+  const barY = 18;
+  const barHeight = 32;
+
+  let cursor = barLeft;
+
+  return (
+    <div>
+      <svg
+        viewBox={`0 0 ${width} 74`}
+        className="svg-chart"
+        role="img"
+        aria-label="Observed calendar days breakdown across drafting, review queue wait, active checking, and rework"
+      >
+        <rect x={barLeft} y={barY} width={barWidth} height={barHeight} rx="4" fill="#EFEDE6" />
+        {segments.map((seg) => {
+          const share = Math.max(0, seg.days) / totalDays;
+          const w = share * barWidth;
+          const x = cursor;
+          cursor += w;
+          if (w < 1) return null;
+          return (
+            <g key={seg.name}>
+              <rect x={x} y={barY} width={w} height={barHeight} fill={seg.color}>
+                <title>{`${seg.name}: ${seg.days.toFixed(1)} calendar days (${Math.round(share * 100)}%)`}</title>
+              </rect>
+              {w >= 46 && (
+                <text
+                  x={x + w / 2}
+                  y={barY + 20}
+                  textAnchor="middle"
+                  fontSize="10.5"
+                  fontFamily="IBM Plex Mono, monospace"
+                  fontWeight="600"
+                  fill="#FFFFFF"
+                >
+                  {Math.round(share * 100)}%
+                </text>
+              )}
+            </g>
+          );
+        })}
+        <text
+          x={barLeft}
+          y={67}
+          fontSize="10"
+          fontFamily="IBM Plex Mono, monospace"
+          fill="#68737D"
+        >
+          Sum of tracked stage averages: {totalDays.toFixed(1)} calendar days
+        </text>
+      </svg>
+
+      <div className="chart-legend">
+        {segments.map((seg) => {
+          const pct = Math.round((Math.max(0, seg.days) / totalDays) * 100);
+          return (
+            <span key={seg.name} className="legend-item">
+              <span className="legend-swatch" style={{ background: seg.color }} />
+              {seg.name}: {seg.days.toFixed(1)}d ({pct}%)
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Mode B vector SVG chart: cycle-time quantiles (p50, p75, p90) vs finite-window residence mean.
+ */
+export function TraceCycleDistributionChart({ trace }: { trace: TraceAnalysisResult }) {
+  const bars = [
+    { label: 'Median (p50)', val: trace.elapsedDaysP50, color: '#0E6B6B', note: 'Half accepted faster' },
+    { label: '75th pct (p75)', val: trace.elapsedDaysP75, color: '#334E68', note: 'Upper quartile' },
+    { label: 'Tail (p90)', val: trace.elapsedDaysP90, color: '#B42318', note: 'Slowest 10% of releases' },
+    {
+      label: 'Window avg (incl. open)',
+      val: trace.littleMeanResidenceDays,
+      color: '#D97706',
+      note: 'Finite-window occupancy',
+    },
+  ];
+
+  const maxVal = Math.max(1, ...bars.map((b) => b.val));
+  const width = 520;
+  const barLeft = 152;
+  const barMaxWidth = 296;
+  const rowGap = 32;
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${bars.length * rowGap + 14}`}
+      className="svg-chart"
+      role="img"
+      aria-label="Accepted cycle time percentiles compared with finite-window residence average"
+    >
+      {bars.map((b, idx) => {
+        const y = idx * rowGap + 10;
+        const w = Math.max(2, (b.val / maxVal) * barMaxWidth);
+        return (
+          <g key={b.label}>
+            <text x="0" y={y + 14} fontSize="11.5" fontWeight="500" fill="#14191F">
+              {b.label}
+            </text>
+            <rect x={barLeft} y={y + 2} width={barMaxWidth} height={18} rx="3" fill="#EFEDE6" />
+            <rect x={barLeft} y={y + 2} width={w} height={18} rx="3" fill={b.color}>
+              <title>{`${b.label}: ${b.val.toFixed(1)} calendar days (${b.note})`}</title>
+            </rect>
+            <text
+              x={barLeft + barMaxWidth + 10}
+              y={y + 15}
+              fontSize="11.5"
+              fontFamily="IBM Plex Mono, monospace"
+              fontWeight="600"
+              fill="#14191F"
+            >
+              {b.val.toFixed(1)}d
+            </text>
+          </g>
+        );
+      })}
+    </svg>
   );
 }

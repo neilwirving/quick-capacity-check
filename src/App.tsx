@@ -1,16 +1,28 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, FileSpreadsheet, FileText, Lock, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  FileSpreadsheet,
+  FileText,
+  Lock,
+  PlayCircle,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { BriefExportModal } from './components/BriefExportModal';
 import { MethodologyDrawer } from './components/MethodologyDrawer';
 import { PrintableBrief } from './components/PrintableBrief';
 import { SimulatorView } from './components/SimulatorView';
 import { TraceAnalyserView } from './components/TraceAnalyserView';
+import { WalkthroughModal } from './components/WalkthroughModal';
 import { compareBaselineAndIntervention } from './engine/desSimulator';
 import { getPresetById } from './engine/presets';
 import { diagnoseConstraint } from './engine/tocDiagnosis';
 import type { SimulatorInputs } from './engine/types';
-import { traceToSimulatorInputs } from './trace/metrics';
+import { traceToSimulatorInputs, type TraceReviewerCalibration } from './trace/metrics';
 import type { TraceAnalysisResult } from './trace/schema';
+import { trackEvent } from './utils/analytics';
+import type { BriefCustomization } from './utils/briefExporter';
+import { hasUnlockedLeadBrief } from './utils/leadAdapter';
 import { decodeScenarioFromHash } from './utils/urlState';
 
 export function App() {
@@ -25,7 +37,19 @@ export function App() {
   });
   const [trace, setTrace] = useState<TraceAnalysisResult | null>(null);
   const [methodologyOpen, setMethodologyOpen] = useState(false);
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [briefUnlocked, setBriefUnlocked] = useState<boolean>(() => hasUnlockedLeadBrief());
+  const [briefCustomization, setBriefCustomization] = useState<BriefCustomization>({
+    customTitle: '',
+    preparedFor: '',
+  });
+
+  const portfolioUrl = (import.meta.env.VITE_PORTFOLIO_URL as string | undefined)?.trim();
+  const portfolioLabel =
+    (import.meta.env.VITE_PORTFOLIO_LABEL as string | undefined)?.trim() || 'Back to Portfolio';
+  const brandName =
+    (import.meta.env.VITE_BRAND_NAME as string | undefined)?.trim() || 'Quick Capacity Check';
 
   const comparison = useMemo(() => compareBaselineAndIntervention(inputs), [inputs]);
   const diagnosis = useMemo(
@@ -38,16 +62,42 @@ export function App() {
     [inputs, comparison],
   );
 
+  const handleSelectMode = (nextMode: 'simulator' | 'trace') => {
+    if (nextMode !== activeMode) {
+      trackEvent('mode_switched', { mode: nextMode });
+    }
+    setActiveMode(nextMode);
+  };
+
   const handleSelectPreset = (presetId: string) => {
     const preset = getPresetById(presetId);
+    trackEvent('preset_selected', { preset: preset.id });
     setInputs(preset.inputs);
   };
 
-  const handleSeedSimulatorFromTrace = (result: TraceAnalysisResult) => {
-    const seeded = traceToSimulatorInputs(result);
+  const handleSeedSimulatorFromTrace = (
+    result: TraceAnalysisResult,
+    calibration: TraceReviewerCalibration,
+  ) => {
+    const seeded = traceToSimulatorInputs(result, calibration);
     setInputs(seeded);
     setActiveMode('simulator');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenExport = () => {
+    trackEvent('brief_modal_opened', { mode: activeMode, unlocked: briefUnlocked });
+    setExportOpen(true);
+  };
+
+  const handleOpenWalkthrough = () => {
+    trackEvent('walkthrough_opened', { mode: activeMode });
+    setWalkthroughOpen(true);
+  };
+
+  const handleOpenMethodology = () => {
+    trackEvent('methodology_opened', { mode: activeMode });
+    setMethodologyOpen(true);
   };
 
   return (
@@ -57,7 +107,21 @@ export function App() {
           <div className="container">
             <div className="masthead-top">
               <div className="brand-lockup">
-                <span className="brand-mark">Quick Capacity Check</span>
+                {portfolioUrl && (
+                  <>
+                    <a
+                      href={portfolioUrl}
+                      className="portfolio-back-link"
+                      rel="noreferrer"
+                    >
+                      <ArrowLeft size={12} /> {portfolioLabel}
+                    </a>
+                    <span className="brand-divider" aria-hidden="true">
+                      /
+                    </span>
+                  </>
+                )}
+                <span className="brand-mark">{brandName}</span>
                 <span className="brand-divider" aria-hidden="true">
                   /
                 </span>
@@ -74,29 +138,35 @@ export function App() {
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => setMethodologyOpen(true)}
+                  onClick={handleOpenWalkthrough}
                 >
-                  <BookOpen size={14} /> Methodology &amp; Limits
+                  <PlayCircle size={14} /> 60s Walkthrough
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleOpenMethodology}
+                >
+                  <BookOpen size={14} /> Methodology
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
-                  onClick={() => setExportOpen(true)}
+                  onClick={handleOpenExport}
                 >
                   <FileText size={14} /> Executive Brief
                 </button>
               </div>
             </div>
 
-            <div className="hero-band">
+            <div className="hero-band compact">
               <div className="hero-copy">
                 <h1>Quick Capacity Check</h1>
                 <p className="hero-lead">
-                  Before spending money on AI tools, test one practical question:{' '}
-                  <strong>
-                    will faster drafting actually get usable construction work approved sooner, or
-                    will it simply pile more work onto busy reviewers?
-                  </strong>
+                  Will faster AI drafting get usable drawings, RFIs, RAMS, or claims approved
+                  sooner—or simply{' '}
+                  <strong>pile work onto busy reviewers and rework loops?</strong> Test in 2 minutes
+                  with sliders or drop 20–30 real cases privately in your browser.
                 </p>
               </div>
 
@@ -106,7 +176,7 @@ export function App() {
                   id="tab-simulator"
                   className={`mode-tab ${activeMode === 'simulator' ? 'active' : ''}`}
                   aria-pressed={activeMode === 'simulator'}
-                  onClick={() => setActiveMode('simulator')}
+                  onClick={() => handleSelectMode('simulator')}
                 >
                   <SlidersHorizontal size={15} />
                   Mode A · Queue Simulator
@@ -116,38 +186,12 @@ export function App() {
                   id="tab-trace"
                   className={`mode-tab ${activeMode === 'trace' ? 'active' : ''}`}
                   aria-pressed={activeMode === 'trace'}
-                  onClick={() => setActiveMode('trace')}
+                  onClick={() => handleSelectMode('trace')}
                 >
                   <FileSpreadsheet size={15} />
                   Mode B · 20–30 Case Trace
                 </button>
               </nav>
-            </div>
-
-            {/* Plain-language aim & two-mode orientation */}
-            <div className="aim-banner">
-              <div className="aim-col">
-                <div className="aim-label">Why this site exists</div>
-                <p>
-                  Construction teams often assume that if AI drafts drawings, RFIs, RAMS, or
-                  commercial claims twice as fast, the project will move twice as fast. In reality,
-                  drafting is rarely the only limit—senior checking, rework loops, and sign-off
-                  authority often hold up usable release. This free diagnostic helps you see where
-                  the real bottleneck sits first.
-                </p>
-              </div>
-              <div className="aim-modes">
-                <div className="aim-mode-item">
-                  <strong>Mode A — 5-Minute Simulator:</strong> No data needed. Adjust simple
-                  sliders to match a typical workflow and see whether AI drafting helps—or causes a
-                  review pile-up.
-                </div>
-                <div className="aim-mode-item">
-                  <strong>Mode B — Real Project Check:</strong> Drop a 20–30 row CSV/Excel export
-                  from your own tracker (100% private in your browser) to see where calendar days
-                  are really being lost.
-                </div>
-              </div>
             </div>
           </div>
         </header>
@@ -161,14 +205,20 @@ export function App() {
                 onSelectPreset={handleSelectPreset}
                 comparison={comparison}
                 diagnosis={diagnosis}
-                onOpenExport={() => setExportOpen(true)}
+                briefUnlocked={briefUnlocked}
+                onBriefUnlocked={() => setBriefUnlocked(true)}
+                onOpenExport={handleOpenExport}
+                onOpenWalkthrough={handleOpenWalkthrough}
               />
             ) : (
               <TraceAnalyserView
                 trace={trace}
                 onTraceLoaded={setTrace}
                 onSeedSimulator={handleSeedSimulatorFromTrace}
-                onOpenExport={() => setExportOpen(true)}
+                briefUnlocked={briefUnlocked}
+                onBriefUnlocked={() => setBriefUnlocked(true)}
+                onOpenExport={handleOpenExport}
+                onOpenWalkthrough={handleOpenWalkthrough}
               />
             )}
           </div>
@@ -177,23 +227,39 @@ export function App() {
         <footer className="site-footer">
           <div className="container footer-inner">
             <div>
-              <strong>Quick Capacity Check.</strong> Local-first workflow queueing and constraint
-              diagnostic built on Little’s Law, scoped Kingman VUT and Theory of Constraints.
+              <strong>{brandName}.</strong> Browser-local workflow queueing and constraint
+              diagnostic built on Little’s Law, scoped queueing maths, and Theory of Constraints.
+              {portfolioUrl && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <a href={portfolioUrl} rel="noreferrer" className="footer-link">
+                    {portfolioLabel}
+                  </a>
+                </>
+              )}
             </div>
-            <div style={{ display: 'flex', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => setMethodologyOpen(true)}
+                onClick={handleOpenWalkthrough}
+              >
+                60s Walkthrough
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleOpenMethodology}
               >
                 Methodology &amp; Limits
               </button>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={() => setExportOpen(true)}
+                onClick={handleOpenExport}
               >
-                Get Executive Brief
+                Preview &amp; Export Brief
               </button>
             </div>
           </div>
@@ -201,6 +267,12 @@ export function App() {
       </div>
 
       <MethodologyDrawer open={methodologyOpen} onClose={() => setMethodologyOpen(false)} />
+
+      <WalkthroughModal
+        open={walkthroughOpen}
+        onClose={() => setWalkthroughOpen(false)}
+        onSwitchMode={handleSelectMode}
+      />
 
       <BriefExportModal
         open={exportOpen}
@@ -210,6 +282,10 @@ export function App() {
         comparison={comparison}
         diagnosis={diagnosis}
         trace={trace}
+        unlocked={briefUnlocked}
+        onUnlocked={() => setBriefUnlocked(true)}
+        customization={briefCustomization}
+        onChangeCustomization={setBriefCustomization}
       />
 
       <PrintableBrief
@@ -218,6 +294,7 @@ export function App() {
         comparison={comparison}
         diagnosis={diagnosis}
         trace={trace}
+        customization={briefCustomization}
       />
     </>
   );

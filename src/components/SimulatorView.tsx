@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, FileText, Link2, RotateCcw } from 'lucide-react';
+import { Check, FileText, Link2, RotateCcw, Sparkles } from 'lucide-react';
 import { WORKFLOW_PRESETS } from '../engine/presets';
 import type {
   CurrencyCode,
@@ -7,6 +7,7 @@ import type {
   SimulatorInputs,
   TocDiagnosis,
 } from '../engine/types';
+import { trackEvent } from '../utils/analytics';
 import { formatCurrency } from '../utils/briefExporter';
 import { encodeScenarioToHash } from '../utils/urlState';
 import {
@@ -25,13 +26,13 @@ const MODE_A_STEPS: HowToStep[] = [
   },
   {
     number: '02',
-    title: 'Test AI drafting vs review & quality levers',
-    body: 'Move AI drafting speed-up and induced volume sliders to test whether faster creation speeds up usable release—or builds a review backlog. Then test pre-screening and triage.',
+    title: 'Compare drafting speed vs. review & quality levers',
+    body: 'Try a 1-click Intervention Recipe or move the sliders to test whether faster drafting speeds up usable release—or builds a review queue.',
   },
   {
     number: '03',
-    title: 'Act on the binding constraint (or check real data)',
-    body: 'Read the 5-step constraint plan, export a board-ready Executive Capacity Brief, or switch to Mode B to trace 20–30 real cases from your own project register.',
+    title: 'Act on the bottleneck (or verify on real data)',
+    body: 'Review the 5-step constraint plan, preview and export a visual Executive Capacity Brief, or switch to Mode B to trace 20–30 real cases from your own register.',
   },
 ];
 
@@ -41,7 +42,10 @@ interface Props {
   onSelectPreset: (presetId: string) => void;
   comparison: SimulationComparison;
   diagnosis: TocDiagnosis;
+  briefUnlocked: boolean;
+  onBriefUnlocked: () => void;
   onOpenExport: () => void;
+  onOpenWalkthrough: () => void;
 }
 
 export function SimulatorView({
@@ -50,7 +54,10 @@ export function SimulatorView({
   onSelectPreset,
   comparison,
   diagnosis,
+  briefUnlocked,
+  onBriefUnlocked,
   onOpenExport,
+  onOpenWalkthrough,
 }: Props) {
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -65,6 +72,7 @@ export function SimulatorView({
     const hash = encodeScenarioToHash(inputs);
     const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`;
     window.history.replaceState(null, '', hash);
+    trackEvent('scenario_link_copied', { preset: inputs.presetId ?? 'custom' });
     try {
       await navigator.clipboard.writeText(fullUrl);
       setCopiedLink(true);
@@ -76,15 +84,100 @@ export function SimulatorView({
   };
 
   const resetInterventions = () => {
+    trackEvent('recipe_applied', { recipe: 'baseline_reset' });
     onChange({
       ...inputs,
       aiDraftingReductionPct: 0,
       aiInducedVolumePct: 0,
       preScreenReworkReductionPct: 0,
       triageReviewReductionPct: 0,
+      extraReviewHoursPerWeek: 0,
       admissionCapPerWeek: null,
     });
   };
+
+  const baselinePoolHours = inputs.reviewerCount * inputs.availableReviewHoursPerWeek;
+  const savedDraftingHoursPerWeek = Math.max(
+    0,
+    baseline.authoringHoursPerWeek - intervention.authoringHoursPerWeek,
+  );
+  const recommendedReinvestHours = Math.min(
+    24,
+    Math.max(4, Math.round(baseline.authoringHoursPerWeek * 0.2)),
+  );
+
+  const applyRecipe = (
+    id: 'drafting-only' | 'volume-surge' | 'prescreen-triage' | 'reinvest-hours',
+  ) => {
+    trackEvent('recipe_applied', { recipe: id });
+    if (id === 'drafting-only') {
+      onChange({
+        ...inputs,
+        aiDraftingReductionPct: 50,
+        aiInducedVolumePct: 0,
+        preScreenReworkReductionPct: 0,
+        triageReviewReductionPct: 0,
+        extraReviewHoursPerWeek: 0,
+        admissionCapPerWeek: null,
+      });
+    } else if (id === 'volume-surge') {
+      onChange({
+        ...inputs,
+        aiDraftingReductionPct: 50,
+        aiInducedVolumePct: 50,
+        preScreenReworkReductionPct: 0,
+        triageReviewReductionPct: 0,
+        extraReviewHoursPerWeek: 0,
+        admissionCapPerWeek: null,
+      });
+    } else if (id === 'prescreen-triage') {
+      onChange({
+        ...inputs,
+        aiDraftingReductionPct: 50,
+        aiInducedVolumePct: 20,
+        preScreenReworkReductionPct: 50,
+        triageReviewReductionPct: 25,
+        extraReviewHoursPerWeek: 0,
+        admissionCapPerWeek: null,
+      });
+    } else {
+      onChange({
+        ...inputs,
+        aiDraftingReductionPct: 50,
+        aiInducedVolumePct: 20,
+        preScreenReworkReductionPct: 25,
+        triageReviewReductionPct: 0,
+        extraReviewHoursPerWeek: recommendedReinvestHours,
+        admissionCapPerWeek: null,
+      });
+    }
+  };
+
+  const activeRecipe =
+    inputs.aiDraftingReductionPct === 0 &&
+    inputs.aiInducedVolumePct === 0 &&
+    inputs.preScreenReworkReductionPct === 0 &&
+    inputs.triageReviewReductionPct === 0 &&
+    inputs.extraReviewHoursPerWeek === 0 &&
+    inputs.admissionCapPerWeek === null
+      ? 'reset'
+      : inputs.aiDraftingReductionPct === 50 &&
+          inputs.aiInducedVolumePct === 0 &&
+          inputs.preScreenReworkReductionPct === 0 &&
+          inputs.triageReviewReductionPct === 0 &&
+          inputs.extraReviewHoursPerWeek === 0
+        ? 'drafting-only'
+        : inputs.aiDraftingReductionPct === 50 &&
+            inputs.aiInducedVolumePct === 50 &&
+            inputs.preScreenReworkReductionPct === 0 &&
+            inputs.triageReviewReductionPct === 0 &&
+            inputs.extraReviewHoursPerWeek === 0
+          ? 'volume-surge'
+          : inputs.preScreenReworkReductionPct >= 40 && inputs.triageReviewReductionPct >= 20
+            ? 'prescreen-triage'
+            : inputs.extraReviewHoursPerWeek > 0
+              ? 'reinvest-hours'
+              : null;
 
   const formatDeltaBadge = (val: number, invertGood = false) => {
     const abs = Math.abs(val);
@@ -102,72 +195,95 @@ export function SimulatorView({
 
   return (
     <div>
-      <HowToStrip title="How to use Quick Capacity Check (3 steps)" steps={MODE_A_STEPS} />
+      <HowToStrip
+        title="How to use Mode A (3 steps)"
+        steps={MODE_A_STEPS}
+        defaultOpen={false}
+        onOpenWalkthrough={onOpenWalkthrough}
+      />
 
-      {/* Preset Selector Strip */}
-      <div className="preset-bar" aria-label="Workflow presets">
-        <span className="preset-label">Presets:</span>
-        {WORKFLOW_PRESETS.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            className={`preset-btn ${inputs.presetId === preset.id ? 'active' : ''}`}
-            onClick={() => onSelectPreset(preset.id)}
-          >
-            {preset.shortLabel}
-          </button>
-        ))}
-        {inputs.presetId === 'custom-trace' && (
-          <span className="preset-btn active">Seeded from Your Trace</span>
-        )}
-      </div>
-
-      {activePreset && (
-        <div
-          className="sheet"
-          style={{
-            padding: '12px 16px',
-            marginBottom: 18,
-            background: 'var(--bg-inset)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 16,
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ fontSize: 'var(--text-sm)', color: 'var(--ink-secondary)', maxWidth: 820 }}>
-            <strong style={{ color: 'var(--ink-primary)' }}>{activePreset.label}:</strong>{' '}
-            {activePreset.description}{' '}
-            <span className="mono" style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
-              [{activePreset.syntheticNote}]
-            </span>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-sm" onClick={handleCopyShareLink}>
-              {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
-              {copiedLink ? 'Scenario link copied' : 'Copy scenario link'}
+      {/* Preset Selector Strip + Quick Actions */}
+      <div className="toolbar-row">
+        <div className="preset-bar" aria-label="Workflow presets" style={{ marginBottom: 0 }}>
+          <span className="preset-label">Workflow:</span>
+          {WORKFLOW_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={`preset-btn ${inputs.presetId === preset.id ? 'active' : ''}`}
+              onClick={() => onSelectPreset(preset.id)}
+            >
+              {preset.shortLabel}
             </button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={onOpenExport}>
-              <FileText size={14} />
-              Export Executive Brief
-            </button>
-          </div>
+          ))}
+          {inputs.presetId === 'custom-trace' && (
+            <span className="preset-btn active">Seeded from Your Trace</span>
+          )}
         </div>
-      )}
 
-      {!activePreset && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 14 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-sm" onClick={handleCopyShareLink}>
             {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
-            {copiedLink ? 'Scenario link copied' : 'Copy scenario link'}
+            {copiedLink ? 'Link copied' : 'Copy scenario link'}
           </button>
           <button type="button" className="btn btn-sm btn-primary" onClick={onOpenExport}>
             <FileText size={14} />
-            Export Executive Brief
+            Executive Brief
           </button>
         </div>
+      </div>
+
+      {activePreset && (
+        <div className="preset-context-bar">
+          <strong style={{ color: 'var(--ink-primary)' }}>{activePreset.label}:</strong>{' '}
+          {activePreset.description}{' '}
+          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+            [{activePreset.syntheticNote}]
+          </span>
+        </div>
       )}
+
+      {/* 1-Click Intervention Recipes */}
+      <div className="recipe-bar" aria-label="One-click intervention recipes">
+        <span className="recipe-label">
+          <Sparkles size={13} /> Try an intervention:
+        </span>
+        <button
+          type="button"
+          className={`recipe-chip ${activeRecipe === 'drafting-only' ? 'active' : ''}`}
+          onClick={() => applyRecipe('drafting-only')}
+        >
+          AI Drafting Only (−50%)
+        </button>
+        <button
+          type="button"
+          className={`recipe-chip ${activeRecipe === 'volume-surge' ? 'active' : ''}`}
+          onClick={() => applyRecipe('volume-surge')}
+        >
+          AI + Volume Surge (+50%)
+        </button>
+        <button
+          type="button"
+          className={`recipe-chip ${activeRecipe === 'prescreen-triage' ? 'active' : ''}`}
+          onClick={() => applyRecipe('prescreen-triage')}
+        >
+          AI + Pre-Screen &amp; Triage
+        </button>
+        <button
+          type="button"
+          className={`recipe-chip ${activeRecipe === 'reinvest-hours' ? 'active' : ''}`}
+          onClick={() => applyRecipe('reinvest-hours')}
+        >
+          Reinvest Saved Hours in Checking (+{recommendedReinvestHours}h/wk)
+        </button>
+        <button
+          type="button"
+          className={`recipe-chip ${activeRecipe === 'reset' ? 'active' : ''}`}
+          onClick={resetInterventions}
+        >
+          <RotateCcw size={11} /> Baseline Only
+        </button>
+      </div>
 
       <div className="sim-grid">
         {/* LEFT RAIL: Controls */}
@@ -280,11 +396,7 @@ export function SimulatorView({
             />
             <div className="control-hint">
               Realistic weekly checking time left after meetings, site walks and other projects —
-              e.g. 10–20 hrs out of a 40-hr week. Total pool:{' '}
-              <span className="mono">
-                {inputs.reviewerCount * inputs.availableReviewHoursPerWeek} hrs/wk
-              </span>
-              .
+              baseline pool: <span className="mono">{baselinePoolHours} hrs/wk</span>.
             </div>
           </div>
 
@@ -307,16 +419,16 @@ export function SimulatorView({
               onChange={(e) => patch('firstPassAcceptanceRate', Number(e.target.value))}
             />
             <div className="control-hint">
-              Share approved without comments or corrections — e.g. 80% means 2 in 10 items get
-              returned ({((1 - inputs.firstPassAcceptanceRate) * 100).toFixed(0)}%) and come back
-              through the same reviewers.
+              Share approved without comments or corrections — e.g. 80% means{' '}
+              {((1 - inputs.firstPassAcceptanceRate) * 100).toFixed(0)}% return through the same
+              reviewers.
             </div>
           </div>
 
           <div className="control-row">
             <div className="control-label-line">
               <label htmlFor="ctrl-cv" className="control-label">
-                How uneven the workload arrives
+                Workload volatility (uneven batches)
               </label>
               <span className="control-value">
                 {inputs.arrivalCv <= 0.5
@@ -339,8 +451,8 @@ export function SimulatorView({
               }}
             />
             <div className="control-hint">
-              0.3 = smooth daily flow; 1.0 = typical unpredictable project week; 1.5 = Friday
-              afternoon batch dumps and complex outlier packages.
+              0.3 = smooth daily flow; 1.0 = typical project week; 1.5 = Friday afternoon batch
+              dumps and complex outlier packages.
             </div>
           </div>
 
@@ -444,8 +556,36 @@ export function SimulatorView({
             />
             <div className="control-hint">
               Routing routine items away from senior signatories or highlighting changes
-              automatically — e.g. trimming average review time by 25% without cutting safety
-              checks.
+              automatically — without cutting safety checks.
+            </div>
+          </div>
+
+          <div className="control-row">
+            <div className="control-label-line">
+              <label htmlFor="ctrl-extra-rev" className="control-label">
+                Reallocate / add weekly checking hours
+              </label>
+              <span className="control-value">+{inputs.extraReviewHoursPerWeek} hrs/wk</span>
+            </div>
+            <input
+              id="ctrl-extra-rev"
+              type="range"
+              min={0}
+              max={30}
+              step={1}
+              value={inputs.extraReviewHoursPerWeek}
+              onChange={(e) => patch('extraReviewHoursPerWeek', Number(e.target.value))}
+            />
+            <div className="control-hint">
+              Shift saved drafting hours into structured peer checking or protect extra review
+              blocks. New review pool:{' '}
+              <span className="mono">
+                {baselinePoolHours + inputs.extraReviewHoursPerWeek} hrs/wk
+              </span>
+              {savedDraftingHoursPerWeek >= 2 && (
+                <> (drafting freed ~{savedDraftingHoursPerWeek.toFixed(0)} hrs/wk)</>
+              )}
+              .
             </div>
           </div>
 
@@ -485,8 +625,8 @@ export function SimulatorView({
                 onChange={(e) => patch('admissionCapPerWeek', Number(e.target.value))}
               />
               <div className="control-hint">
-                Limits weekly submissions entering review (e.g. 8/wk max) while tracking held-back
-                items openly as an external waiting list.
+                Limits weekly submissions entering review while tracking held-back items openly as
+                an external waiting list.
               </div>
             </div>
           )}
@@ -546,8 +686,8 @@ export function SimulatorView({
 
         {/* RIGHT CANVAS: Diagnosis & Charts */}
         <div>
-          {/* Three-Outcome Divergence Strip */}
-          <div className="outcome-strip" aria-label="Three distinct workflow outcomes">
+          {/* Sticky Three-Outcome Divergence Strip */}
+          <div className="outcome-strip sticky-outcomes" aria-label="Three distinct workflow outcomes">
             <div className="outcome-card">
               <div className="outcome-card-top">
                 <span className="outcome-kicker">1. Authoring Effort Saved</span>
@@ -617,7 +757,7 @@ export function SimulatorView({
             </div>
             <div className="regime-metrics">
               <div>
-                <div className="regime-stat-label">Offered Load (ρ)</div>
+                <div className="regime-stat-label">Offered Review Load</div>
                 <div className="regime-stat-val">
                   {(intervention.analytical.offeredLoadRho * 100).toFixed(0)}%
                 </div>
@@ -667,12 +807,12 @@ export function SimulatorView({
           <section className="sheet">
             <div className="sheet-header">
               <div>
-                <div className="sheet-kicker">Queueing Mechanism (Kingman VUT vs Overload Conservation)</div>
-                <h3>Why Small Volume Gains Create Non-Linear Wait Near Saturation</h3>
+                <div className="sheet-kicker">Queueing Mechanics (Wait Curve vs. Overload)</div>
+                <h3>Why Small Volume Gains Create Steep Wait Times Near Full Load</h3>
               </div>
               <span className="mono" style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
                 {intervention.analytical.kingmanMeanQueueWaitDays !== null
-                  ? `Scoped VUT wait: ${intervention.analytical.kingmanMeanQueueWaitDays.toFixed(1)}d`
+                  ? `Steady-state queue est: ${intervention.analytical.kingmanMeanQueueWaitDays.toFixed(1)}d`
                   : `Overload growth: +${intervention.analytical.weeklyBacklogGrowthCases.toFixed(1)}/wk`}
               </span>
             </div>
@@ -695,7 +835,7 @@ export function SimulatorView({
                 <h2>Five Focusing Steps Before Buying More AI Production</h2>
               </div>
               <button type="button" className="btn btn-ink btn-sm" onClick={onOpenExport}>
-                <FileText size={14} /> Export Board Brief
+                <FileText size={14} /> Preview &amp; Export Brief
               </button>
             </div>
 
@@ -723,8 +863,11 @@ export function SimulatorView({
           <InlineLeadCard
             activeMode="simulator"
             diagnosedConstraint={diagnosis.constraintClass}
+            diagnosedHeadline={diagnosis.headline}
             workflowName={inputs.workflowName}
-            onUnlocked={onOpenExport}
+            unlocked={briefUnlocked}
+            onUnlocked={onBriefUnlocked}
+            onOpenExport={onOpenExport}
           />
         </div>
       </div>
