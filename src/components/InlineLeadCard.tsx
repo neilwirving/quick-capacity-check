@@ -1,24 +1,31 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, CheckCircle2, Mail, ShieldCheck } from 'lucide-react';
-import { hasUnlockedLeadBrief, submitLeadCapture } from '../utils/leadAdapter';
+import { trackEvent } from '../utils/analytics';
+import { submitLeadCapture } from '../utils/leadAdapter';
 
 interface Props {
   activeMode: 'simulator' | 'trace';
   diagnosedConstraint: string;
+  diagnosedHeadline: string;
   workflowName: string;
+  unlocked: boolean;
   onUnlocked: () => void;
+  onOpenExport: () => void;
 }
 
 export function InlineLeadCard({
   activeMode,
   diagnosedConstraint,
+  diagnosedHeadline,
   workflowName,
+  unlocked,
   onUnlocked,
+  onOpenExport,
 }: Props) {
-  const [unlocked, setUnlocked] = useState<boolean>(() => hasUnlockedLeadBrief());
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('Operations / Delivery Director');
   const [firmType, setFirmType] = useState('Main Contractor');
+  const [companyWebsite, setCompanyWebsite] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -28,11 +35,11 @@ export function InlineLeadCard({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <CheckCircle2 size={18} style={{ color: 'var(--teal)', flexShrink: 0 }} />
           <div>
-            <strong>Executive Capacity Brief &amp; CSV Templates Unlocked.</strong> Export your
-            current PDF/Markdown brief at any time using the button on the right.
+            <strong>Executive Capacity Brief &amp; CSV Templates Unlocked.</strong> Customise your
+            brief title and export PDF, Markdown, or JSON at any time.
           </div>
         </div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={onUnlocked}>
+        <button type="button" className="btn btn-primary btn-sm" onClick={onOpenExport}>
           Open Downloads &amp; Print Brief <ArrowRight size={14} />
         </button>
       </section>
@@ -54,28 +61,46 @@ export function InlineLeadCard({
       firmType,
       activeMode,
       diagnosedConstraint,
+      diagnosedHeadline,
       workflowName,
+      companyWebsite,
       submittedAtIso: new Date().toISOString(),
     });
     setSubmitting(false);
-    setUnlocked(true);
+    trackEvent('brief_unlocked', { mode: activeMode, source: 'inline_card' });
     onUnlocked();
+    onOpenExport();
   };
 
   return (
     <section className="inline-lead-card" aria-label="Unlock Executive Capacity Brief">
       <div className="inline-lead-copy">
         <div className="sheet-kicker" style={{ color: 'var(--teal)' }}>
-          Free Board-Ready Output · No Account Required
+          Free Board-Ready Output · Preview Available · No Account Required
         </div>
         <h3>Take This Diagnosis to Your Leadership Team</h3>
         <p className="sheet-sub" style={{ fontSize: 'var(--text-sm)', marginTop: 4 }}>
-          Enter your work email to unlock a formatted <strong>Print/PDF Executive Capacity Brief</strong>,{' '}
+          Enter your work email to download a formatted{' '}
+          <strong>Print/PDF Executive Capacity Brief with embedded charts</strong>,{' '}
           <strong>Markdown report</strong>, and <strong>CDE 30-case tracking templates</strong>.
         </p>
       </div>
 
       <form className="inline-lead-form" onSubmit={handleSubmit}>
+        {/* Silent anti-spam honeypot */}
+        <div className="sr-only" aria-hidden="true">
+          <label htmlFor="inline-company-website">Company website</label>
+          <input
+            id="inline-company-website"
+            name="companyWebsite"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={companyWebsite}
+            onChange={(e) => setCompanyWebsite(e.target.value)}
+          />
+        </div>
+
         <div className="inline-lead-inputs">
           <div className="form-field">
             <label htmlFor="inline-email">Work email *</label>
@@ -141,9 +166,14 @@ export function InlineLeadCard({
               resources — unsubscribe anytime.
             </div>
           </div>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            <Mail size={14} /> {submitting ? 'Unlocking…' : 'Unlock Executive Brief & Templates'}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn" onClick={onOpenExport}>
+              Preview Brief First
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              <Mail size={14} /> {submitting ? 'Unlocking…' : 'Unlock Executive Brief'}
+            </button>
+          </div>
         </div>
       </form>
     </section>
