@@ -46,12 +46,14 @@ When modifying `src/engine/` or `src/trace/`, preserve these non-negotiable inva
 
 ## Email Lead Capture & Deployment
 
+- Hosted on **Cloudflare Workers Static Assets** via `wrangler.jsonc` (`capacity.bldgcertainty.com`) and `worker/index.ts`.
 - Lead capture runs via `src/utils/leadAdapter.ts` (triggered by both `InlineLeadCard.tsx` and `BriefExportModal.tsx`).
 - Priority order:
   1. `VITE_LEAD_WEBHOOK_URL` (direct Formspree / Make / HubSpot endpoint),
-  2. Built-in Cloudflare Pages Function at `functions/api/lead.ts` (`/api/lead`), supporting `RESEND_API_KEY` + `LEAD_NOTIFY_EMAIL` and/or `LEAD_FORWARD_WEBHOOK_URL`.
+  2. Built-in Cloudflare Worker route `POST /api/lead` in `worker/index.ts` (legacy Pages/Vercel handlers also remain in `functions/api/lead.ts` and `api/lead.ts`), supporting `RESEND_API_KEY` + `LEAD_NOTIFY_EMAIL` and/or `LEAD_FORWARD_WEBHOOK_URL`.
+- Run `npm run cf-typegen` (`wrangler types`) after changing bindings or vars in `wrangler.jsonc`.
 - Always retain the UK GDPR consent line beneath email submit controls and never block the user from downloading their brief if a network request fails.
-- Keep `base: './'` in `vite.config.ts` so the static bundle works on both Cloudflare Pages subdomains and portfolio subpaths.
+- Keep `base: './'` in `vite.config.ts` so the static bundle works on both Cloudflare Workers subdomains and portfolio subpaths.
 
 ---
 
