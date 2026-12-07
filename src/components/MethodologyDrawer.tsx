@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { SHOW_TRACE_ANALYSER } from '../features';
 
 interface Props {
   open: boolean;
@@ -99,9 +100,9 @@ export function MethodologyDrawer({ open, onClose }: Props) {
           <section>
             <h3 style={{ marginBottom: 4 }}>5. Privacy &amp; Browser-Local Processing</h3>
             <p>
-              All CSV/XLSX parsing, flow conservation checks, queueing calculations and PDF/Markdown
-              generation run 100% locally inside your browser. No project files, case IDs or
-              timestamps ever leave your device.
+              {SHOW_TRACE_ANALYSER
+                ? 'All CSV/XLSX parsing, flow conservation checks, queueing calculations and PDF/Markdown generation run 100% locally inside your browser. No project files, case IDs or timestamps ever leave your device.'
+                : 'All queueing calculations, discrete-event simulations and PDF/Markdown brief exports run 100% locally inside your browser. Your workflow parameters stay on your device.'}
             </p>
           </section>
         </div>

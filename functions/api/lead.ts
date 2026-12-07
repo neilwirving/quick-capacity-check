@@ -148,7 +148,7 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
           : 'Reply directly to this email if you would like a second pair of eyes on a live workflow baseline.',
         '',
         `— ${brandName}`,
-        'Note: Zero uploaded project files or case rows were transmitted; all diagnostic calculations ran locally in your browser.',
+        'Note: Zero project data was transmitted; all diagnostic calculations ran locally in your browser.',
       ].join('\n');
 
       tasks.push(

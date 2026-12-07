@@ -1,4 +1,5 @@
 import { ArrowRight, PlayCircle, ShieldCheck, SlidersHorizontal, FileSpreadsheet, FileText, X } from 'lucide-react';
+import { SHOW_TRACE_ANALYSER } from '../features';
 
 interface Props {
   open: boolean;
@@ -40,7 +41,7 @@ function resolveEmbedTarget(rawUrl: string): { kind: 'iframe' | 'video'; src: st
   return null;
 }
 
-const FALLBACK_BEATS = [
+const FULL_BEATS = [
   {
     step: '01 · 15 sec',
     icon: SlidersHorizontal,
@@ -67,11 +68,33 @@ const FALLBACK_BEATS = [
   },
 ];
 
+const SIMULATOR_BEATS = [
+  {
+    step: '01 · 20 sec',
+    icon: SlidersHorizontal,
+    title: 'Match your real weekly desk',
+    body: 'Pick a preset (Design Drawings, Submittals & RFIs, RAMS, or Commercial CEs) and nudge weekly arrivals, reviewers, checking hours, and first-pass acceptance.',
+  },
+  {
+    step: '02 · 25 sec',
+    icon: PlayCircle,
+    title: 'Test drafting speed vs. review relief',
+    body: 'Click one of the Intervention Recipes — compare “AI Drafting Only” against “AI + Volume Surge”, “Pre-Screen & Triage”, or “Reinvest Saved Hours in Checking”.',
+  },
+  {
+    step: '03 · 15 sec',
+    icon: FileText,
+    title: 'Export a board-ready Executive Brief',
+    body: 'Preview the visual PDF/Markdown brief (with charts and five Theory-of-Constraints steps) to take straight to your delivery, design, or commercial review.',
+  },
+];
+
 export function WalkthroughModal({ open, onClose, onSwitchMode }: Props) {
   if (!open) return null;
 
   const rawVideoUrl = (import.meta.env.VITE_WALKTHROUGH_VIDEO_URL as string | undefined)?.trim() ?? '';
   const embed = resolveEmbedTarget(rawVideoUrl);
+  const beats = SHOW_TRACE_ANALYSER ? FULL_BEATS : SIMULATOR_BEATS;
 
   return (
     <div
@@ -113,12 +136,12 @@ export function WalkthroughModal({ open, onClose, onSwitchMode }: Props) {
         ) : (
           <div>
             <p style={{ fontSize: 'var(--text-sm)', color: 'var(--ink-secondary)', marginBottom: 14 }}>
-              Most construction AI pilots measure how fast a draft gets written — then wonder why
-              drawings, RFIs, and RAMS still wait weeks for usable release. Here is the 4-step path
-              through this diagnostic:
+              {SHOW_TRACE_ANALYSER
+                ? 'Most construction AI pilots measure how fast a draft gets written — then wonder why drawings, RFIs, and RAMS still wait weeks for usable release. Here is the 4-step path through this diagnostic:'
+                : 'Most construction AI pilots measure how fast a draft gets written — then wonder why drawings, RFIs, and RAMS still wait weeks for usable release. Here is the 3-step path through Quick Capacity Check:'}
             </p>
-            <div className="walkthrough-grid">
-              {FALLBACK_BEATS.map((beat) => {
+            <div className={`walkthrough-grid${SHOW_TRACE_ANALYSER ? '' : ' three-col'}`}>
+              {beats.map((beat) => {
                 const Icon = beat.icon;
                 return (
                   <div key={beat.step} className="walkthrough-card">
@@ -137,19 +160,24 @@ export function WalkthroughModal({ open, onClose, onSwitchMode }: Props) {
 
         <div className="walkthrough-footer">
           <span className="inline-privacy-note">
-            <ShieldCheck size={14} /> 100% browser-local — zero project files or registers ever uploaded.
+            <ShieldCheck size={14} />{' '}
+            {SHOW_TRACE_ANALYSER
+              ? '100% browser-local — zero project files or registers ever uploaded.'
+              : '100% browser-local — all calculations run privately in your browser.'}
           </span>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                onSwitchMode('trace');
-                onClose();
-              }}
-            >
-              Try Mode B Sample Trace
-            </button>
+            {SHOW_TRACE_ANALYSER && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  onSwitchMode('trace');
+                  onClose();
+                }}
+              >
+                Try Mode B Sample Trace
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-sm btn-primary"
@@ -158,7 +186,8 @@ export function WalkthroughModal({ open, onClose, onSwitchMode }: Props) {
                 onClose();
               }}
             >
-              Start in Mode A <ArrowRight size={13} />
+              {SHOW_TRACE_ANALYSER ? 'Start in Mode A' : 'Start Quick Capacity Check'}{' '}
+              <ArrowRight size={13} />
             </button>
           </div>
         </div>

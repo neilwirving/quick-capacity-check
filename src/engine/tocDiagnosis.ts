@@ -1,3 +1,4 @@
+import { SHOW_TRACE_ANALYSER } from '../features';
 import type { SimulationComparison, SimulatorInputs, TocDiagnosis } from './types';
 
 export function diagnoseConstraint(
@@ -293,8 +294,9 @@ export function diagnoseConstraint(
     focusingSteps: [
       {
         step: '1. Identify',
-        guidance:
-          'No single internal stage is severely overloaded under these inputs; trace 20–30 real consecutive cases in Mode B to verify actual waiting vs active work.',
+        guidance: SHOW_TRACE_ANALYSER
+          ? 'No single internal stage is severely overloaded under these inputs; trace 20–30 real consecutive cases in Mode B to verify actual waiting vs active work.'
+          : 'No single internal stage is severely overloaded under these inputs; audit a sample of recent live cases to verify actual waiting time against active work.',
       },
       {
         step: '2. Exploit',

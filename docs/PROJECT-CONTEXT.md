@@ -106,10 +106,21 @@ As of v0.2 release:
 
 ---
 
-## 5. Recommended Next Roadmap (v0.3+)
+## 5. V1.0 Release Baseline (`capacity.bldgcertainty.com`)
 
-1. **Live Cloudflare Pages & Lead Verification:** Deploy `main` to Cloudflare Pages, set `RESEND_API_KEY`, `LEAD_NOTIFY_EMAIL`, `LEAD_FROM_EMAIL`, `VITE_PORTFOLIO_URL`, `VITE_CONSULT_URL`, and `VITE_CF_ANALYTICS_TOKEN`, and verify end-to-end `/api/lead` owner alert + user confirmation delivery.
+Prepared for production deployment on **Cloudflare Pages** as `https://capacity.bldgcertainty.com/`:
+- **Single-simulator public experience:** Internal flag `SHOW_TRACE_ANALYSER = false` (`src/features.ts`) hides the Mode B tab, file-upload entry points, and all Mode A / Mode B public copy while preserving every Mode B component, parser, fixture, and unit test intact.
+- **Immediate value above the fold:** Fresh visits (no saved `#scenario=` link) open directly on the `AI Surge (Overload)` preset with the illustrative 10 → 20 drawings setup, two headline results first (*Drawings approved per week* and *Drawings still unfinished at week 12*), an idempotent *Add 10 checking hours per week* button, *Reset example*, and all other inputs tucked under collapsible *Adjust assumptions*. Incoming valid `#scenario=` links remain preserved.
+- **Subdomain production assets:** Added `public/_headers` (Cloudflare Pages security & immutable `/assets/*` caching), `public/robots.txt`, canonical + absolute `https://capacity.bldgcertainty.com/og-card.png` metadata in `index.html`, and a regenerated V1.0 1200×630 `public/og-card.png`.
+- **Verification:** 18/18 Vitest unit tests, `tsc -b --noEmit` (0 errors), `oxlint` (0 warnings/errors), `npm run build` (`xlsx` lazy-chunked at ~141 kB gzip), and clean `390px` mobile + `1280px` desktop browser QA all passing.
+
+---
+
+## 6. Recommended Next Roadmap (v1.1+)
+
+1. **Live Cloudflare Pages & Lead Verification:** Push `main` to deploy on `capacity.bldgcertainty.com`, configure `RESEND_API_KEY`, `LEAD_NOTIFY_EMAIL`, `LEAD_FROM_EMAIL`, `VITE_PORTFOLIO_URL=https://bldgcertainty.com`, `VITE_CONSULT_URL`, and `VITE_CF_ANALYTICS_TOKEN`, and verify end-to-end `/api/lead` delivery.
 2. **Record & Wire Walkthrough Video:** Record the 60–75s launch walkthrough and set `VITE_WALKTHROUGH_VIDEO_URL` in Cloudflare Pages to activate the embedded video player inside `WalkthroughModal.tsx`.
-3. **Mode B Case-Level Drilldown (Optional):** Add a filterable/searchable case table in Mode B so users can click outlier RFIs/submittals directly to inspect rework cycles and ageing.
+3. **Optional Mode B Re-Activation:** Flip `SHOW_TRACE_ANALYSER = true` in `src/features.ts` whenever ready to expose the local CSV/XLSX workflow trace analyser publicly.
 4. **Lead-Magnet Suite Expansion (Future):** Reuse the shared architectural design tokens, SVG chart primitives, and lead adapter if expanding into companion diagnostics (*Automation Decision Matrix*, *Whole-Handover Economics Calculator*, *Shadow IT Governance Compass*).
+
 

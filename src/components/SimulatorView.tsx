@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { Check, FileText, Link2, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Link2,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import { WORKFLOW_PRESETS } from '../engine/presets';
 import type {
   CurrencyCode,
@@ -7,6 +17,7 @@ import type {
   SimulatorInputs,
   TocDiagnosis,
 } from '../engine/types';
+import { SHOW_TRACE_ANALYSER } from '../features';
 import { trackEvent } from '../utils/analytics';
 import { formatCurrency } from '../utils/briefExporter';
 import { encodeScenarioToHash } from '../utils/urlState';
@@ -22,17 +33,21 @@ const MODE_A_STEPS: HowToStep[] = [
   {
     number: '01',
     title: 'Pick a workflow or set your weekly workload',
-    body: 'Choose a construction preset below, then adjust weekly requests, active drafting hours, reviewer count, dedicated checking hours, and first-pass acceptance rate.',
+    body: 'Open Adjust assumptions to choose a construction preset or adjust weekly requests, active drafting hours, reviewer count, dedicated checking hours, and first-pass acceptance rate.',
   },
   {
     number: '02',
     title: 'Compare drafting speed vs. review & quality levers',
-    body: 'Try a 1-click Intervention Recipe or move the sliders to test whether faster drafting speeds up usable release—or builds a review queue.',
+    body: 'Try adding checking hours above, or open Adjust assumptions to test Intervention Recipes and sliders against queue waiting and unfinished work.',
   },
   {
     number: '03',
-    title: 'Act on the bottleneck (or verify on real data)',
-    body: 'Review the 5-step constraint plan, preview and export a visual Executive Capacity Brief, or switch to Mode B to trace 20–30 real cases from your own register.',
+    title: SHOW_TRACE_ANALYSER
+      ? 'Act on the bottleneck (or verify on real data)'
+      : 'Act on the bottleneck and share the brief',
+    body: SHOW_TRACE_ANALYSER
+      ? 'Review the 5-step constraint plan, preview and export a visual Executive Capacity Brief, or switch to Mode B to trace 20–30 real cases from your own register.'
+      : 'Review the 5-step constraint plan, copy a shareable scenario link, or preview and export a visual Executive Capacity Brief.',
   },
 ];
 
@@ -40,6 +55,8 @@ interface Props {
   inputs: SimulatorInputs;
   onChange: (next: SimulatorInputs) => void;
   onSelectPreset: (presetId: string) => void;
+  onResetExample: () => void;
+  loadedFromScenarioLink?: boolean;
   comparison: SimulationComparison;
   diagnosis: TocDiagnosis;
   briefUnlocked: boolean;
@@ -52,6 +69,8 @@ export function SimulatorView({
   inputs,
   onChange,
   onSelectPreset,
+  onResetExample,
+  loadedFromScenarioLink = false,
   comparison,
   diagnosis,
   briefUnlocked,
@@ -60,12 +79,20 @@ export function SimulatorView({
   onOpenWalkthrough,
 }: Props) {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [assumptionsOpen, setAssumptionsOpen] = useState(false);
 
   const { baseline, intervention, deltas } = comparison;
   const activePreset = WORKFLOW_PRESETS.find((p) => p.id === inputs.presetId);
 
   const patch = <K extends keyof SimulatorInputs>(key: K, value: SimulatorInputs[K]) => {
     onChange({ ...inputs, [key]: value });
+  };
+
+  const handleAddTenCheckingHours = () => {
+    onChange({
+      ...inputs,
+      extraReviewHoursPerWeek: 10,
+    });
   };
 
   const handleCopyShareLink = async () => {
@@ -193,102 +220,295 @@ export function SimulatorView({
   const p50Badge = formatDeltaBadge(deltas.elapsedP50ChangePct, true);
   const throughputBadge = formatDeltaBadge(deltas.acceptedThroughputChangePct, false);
 
+  const interventionPoolHours = baselinePoolHours + inputs.extraReviewHoursPerWeek;
+  const offeredArrivalsPerWeek = inputs.arrivalRatePerWeek * (1 + inputs.aiInducedVolumePct / 100);
+  const tenHoursApplied = inputs.extraReviewHoursPerWeek === 10;
+  const isDoubledScenario = inputs.aiInducedVolumePct === 100;
+  const isOpeningPresetMatch =
+    !loadedFromScenarioLink &&
+    inputs.presetId === 'ai-surge-overload' &&
+    inputs.arrivalRatePerWeek === 10 &&
+    inputs.aiInducedVolumePct === 100 &&
+    inputs.reviewerCount === 1 &&
+    inputs.availableReviewHoursPerWeek === 20;
+  const unfinishedDelta = intervention.unfinishedEndCases - baseline.unfinishedEndCases;
+  const scenarioToneClass =
+    inputs.extraReviewHoursPerWeek > 0 && unfinishedDelta < 60
+      ? 'scenario-improved'
+      : intervention.analytical.regime === 'overload'
+        ? 'scenario-overload'
+        : '';
+
   return (
     <div>
-      <HowToStrip
-        title="How to use Mode A (3 steps)"
-        steps={MODE_A_STEPS}
-        defaultOpen={false}
-        onOpenWalkthrough={onOpenWalkthrough}
-      />
-
-      {/* Preset Selector Strip + Quick Actions */}
-      <div className="toolbar-row">
-        <div className="preset-bar" aria-label="Workflow presets" style={{ marginBottom: 0 }}>
-          <span className="preset-label">Workflow:</span>
-          {WORKFLOW_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className={`preset-btn ${inputs.presetId === preset.id ? 'active' : ''}`}
-              onClick={() => onSelectPreset(preset.id)}
-            >
-              {preset.shortLabel}
-            </button>
-          ))}
-          {inputs.presetId === 'custom-trace' && (
-            <span className="preset-btn active">Seeded from Your Trace</span>
+      {/* Opening Illustrative Simulation: Setup + Two Primary Results First */}
+      <section className="sheet opening-example" aria-label="Illustrative simulation">
+        <div className="opening-example-head">
+          <div className="opening-badge-row">
+            <span className="illustrative-badge">Illustrative simulation</span>
+            {loadedFromScenarioLink && (
+              <span className="delta-pill delta-neutral">Loaded from saved scenario link</span>
+            )}
+          </div>
+          <p className="opening-setup">
+            A team goes from submitting 10 drawings a week to 20. The reviewers have the same hours.
+            What happens to the queue?
+          </p>
+          {!isOpeningPresetMatch && (
+            <p className="opening-custom-note">
+              Currently showing <strong>{inputs.workflowName}</strong> (
+              {inputs.arrivalRatePerWeek.toFixed(0)} → {offeredArrivalsPerWeek.toFixed(0)}{' '}
+              submitted/wk · {baselinePoolHours} → {interventionPoolHours} checking hrs/wk). Click{' '}
+              <strong>Reset example</strong> to return to the opening preset.
+            </p>
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-sm" onClick={handleCopyShareLink}>
-            {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
-            {copiedLink ? 'Link copied' : 'Copy scenario link'}
-          </button>
-          <button type="button" className="btn btn-sm btn-primary" onClick={onOpenExport}>
-            <FileText size={14} />
-            Executive Brief
-          </button>
-        </div>
-      </div>
+        <div
+          className="opening-compare-grid"
+          aria-label="Baseline versus doubled submissions results"
+        >
+          {/* Baseline column */}
+          <div className="opening-scenario-col">
+            <div className="opening-scenario-head">
+              <div>
+                <div className="opening-scenario-title">Baseline</div>
+                <div className="opening-scenario-meta">
+                  {inputs.arrivalRatePerWeek.toFixed(0)} submitted/wk · {baselinePoolHours} checking
+                  hrs/wk
+                </div>
+              </div>
+              <span className="delta-pill delta-neutral">Starting point</span>
+            </div>
 
-      {activePreset && (
-        <div className="preset-context-bar">
-          <strong style={{ color: 'var(--ink-primary)' }}>{activePreset.label}:</strong>{' '}
-          {activePreset.description}{' '}
-          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-            [{activePreset.syntheticNote}]
+            <div className="opening-metrics-pair">
+              <div className="opening-metric">
+                <span className="opening-metric-label">Drawings approved per week</span>
+                <div className="opening-metric-value">
+                  {baseline.totalAcceptedThroughputPerWeek.toFixed(1)}
+                  <span className="opening-metric-unit">/wk</span>
+                </div>
+              </div>
+
+              <div className="opening-metric">
+                <span className="opening-metric-label">
+                  Drawings still unfinished at week {inputs.horizonWeeks}
+                </span>
+                <div className="opening-metric-value">{baseline.unfinishedEndCases.toFixed(1)}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Doubled-submission / intervention column */}
+          <div className={`opening-scenario-col ${scenarioToneClass}`}>
+            <div className="opening-scenario-head">
+              <div>
+                <div className="opening-scenario-title">
+                  {isDoubledScenario ? 'Doubled submissions' : 'Current scenario'}
+                </div>
+                <div className="opening-scenario-meta">
+                  {offeredArrivalsPerWeek.toFixed(0)} submitted/wk · {interventionPoolHours} checking
+                  hrs/wk
+                </div>
+              </div>
+              <span
+                className={`delta-pill ${
+                  inputs.extraReviewHoursPerWeek > 0
+                    ? 'delta-good'
+                    : intervention.analytical.regime === 'overload'
+                      ? 'delta-bad'
+                      : 'delta-neutral'
+                }`}
+              >
+                {inputs.extraReviewHoursPerWeek > 0
+                  ? `+${inputs.extraReviewHoursPerWeek} checking hrs/wk`
+                  : 'Same checking hours'}
+              </span>
+            </div>
+
+            <div className="opening-metrics-pair">
+              <div className="opening-metric">
+                <span className="opening-metric-label">Drawings approved per week</span>
+                <div className="opening-metric-value">
+                  {intervention.totalAcceptedThroughputPerWeek.toFixed(1)}
+                  <span className="opening-metric-unit">/wk</span>
+                </div>
+                <span className="opening-metric-delta">{throughputBadge.text} vs baseline</span>
+              </div>
+
+              <div className="opening-metric">
+                <span className="opening-metric-label">
+                  Drawings still unfinished at week {inputs.horizonWeeks}
+                </span>
+                <div
+                  className={`opening-metric-value ${
+                    inputs.extraReviewHoursPerWeek > 0 && unfinishedDelta < 60
+                      ? 'metric-improved'
+                      : intervention.analytical.regime === 'overload'
+                        ? 'metric-critical'
+                        : ''
+                  }`}
+                >
+                  {intervention.unfinishedEndCases.toFixed(1)}
+                  {intervention.deferredEndCases > 0.2 && (
+                    <span className="opening-metric-unit">
+                      (+{intervention.deferredEndCases.toFixed(0)} deferred)
+                    </span>
+                  )}
+                </div>
+                <span className="opening-metric-delta">
+                  {unfinishedDelta >= 0 ? '+' : ''}
+                  {unfinishedDelta.toFixed(1)} vs baseline
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="opening-actions">
+          <button
+            type="button"
+            className={`btn btn-primary${tenHoursApplied ? ' active-applied' : ''}`}
+            aria-pressed={tenHoursApplied}
+            onClick={handleAddTenCheckingHours}
+          >
+            {tenHoursApplied ? <Check size={14} /> : <Plus size={14} />}
+            Add 10 checking hours per week
+          </button>
+
+          <button type="button" className="btn" onClick={onResetExample}>
+            <RotateCcw size={14} />
+            Reset example
+          </button>
+
+          {tenHoursApplied && (
+            <span className="opening-action-status">
+              Extra checking hours set to +10 hrs/wk ({baselinePoolHours} → {interventionPoolHours}{' '}
+              hrs/wk).
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* Collapsible Adjust Assumptions Panel */}
+      <section className="sheet assumptions-panel" aria-label="Adjust assumptions">
+        <button
+          type="button"
+          className="assumptions-toggle"
+          aria-expanded={assumptionsOpen}
+          onClick={() => setAssumptionsOpen((v) => !v)}
+        >
+          <div className="assumptions-toggle-copy">
+            <div className="assumptions-toggle-title">
+              <SlidersHorizontal size={15} />
+              <span>Adjust assumptions</span>
+            </div>
+            <span className="assumptions-toggle-sub">
+              Switch workflow presets, test intervention recipes, or change arrivals, checking
+              hours, rework, and optional hourly rates
+            </span>
+          </div>
+          <span className="btn btn-sm">
+            {assumptionsOpen ? (
+              <>
+                Hide controls <ChevronUp size={13} />
+              </>
+            ) : (
+              <>
+                Show controls <ChevronDown size={13} />
+              </>
+            )}
           </span>
-        </div>
-      )}
+        </button>
 
-      {/* 1-Click Intervention Recipes */}
-      <div className="recipe-bar" aria-label="One-click intervention recipes">
-        <span className="recipe-label">
-          <Sparkles size={13} /> Try an intervention:
-        </span>
-        <button
-          type="button"
-          className={`recipe-chip ${activeRecipe === 'drafting-only' ? 'active' : ''}`}
-          onClick={() => applyRecipe('drafting-only')}
-        >
-          AI Drafting Only (−50%)
-        </button>
-        <button
-          type="button"
-          className={`recipe-chip ${activeRecipe === 'volume-surge' ? 'active' : ''}`}
-          onClick={() => applyRecipe('volume-surge')}
-        >
-          AI + Volume Surge (+50%)
-        </button>
-        <button
-          type="button"
-          className={`recipe-chip ${activeRecipe === 'prescreen-triage' ? 'active' : ''}`}
-          onClick={() => applyRecipe('prescreen-triage')}
-        >
-          AI + Pre-Screen &amp; Triage
-        </button>
-        <button
-          type="button"
-          className={`recipe-chip ${activeRecipe === 'reinvest-hours' ? 'active' : ''}`}
-          onClick={() => applyRecipe('reinvest-hours')}
-        >
-          Reinvest Saved Hours in Checking (+{recommendedReinvestHours}h/wk)
-        </button>
-        <button
-          type="button"
-          className={`recipe-chip ${activeRecipe === 'reset' ? 'active' : ''}`}
-          onClick={resetInterventions}
-        >
-          <RotateCcw size={11} /> Baseline Only
-        </button>
-      </div>
+        {assumptionsOpen && (
+          <div className="assumptions-body">
+            {/* Preset Selector Strip + Quick Actions */}
+            <div className="toolbar-row">
+              <div className="preset-bar" aria-label="Workflow presets" style={{ marginBottom: 0 }}>
+                <span className="preset-label">Workflow:</span>
+                {WORKFLOW_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`preset-btn ${inputs.presetId === preset.id ? 'active' : ''}`}
+                    onClick={() => onSelectPreset(preset.id)}
+                  >
+                    {preset.shortLabel}
+                  </button>
+                ))}
+                {SHOW_TRACE_ANALYSER && inputs.presetId === 'custom-trace' && (
+                  <span className="preset-btn active">Seeded from Your Trace</span>
+                )}
+              </div>
 
-      <div className="sim-grid">
-        {/* LEFT RAIL: Controls */}
-        <aside className="sheet" aria-label="Workflow and AI intervention parameters">
-          <div className="control-section-title">1. Your Current Workflow (Rough Weekly Numbers)</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-sm" onClick={handleCopyShareLink}>
+                  {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
+                  {copiedLink ? 'Link copied' : 'Copy scenario link'}
+                </button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={onOpenExport}>
+                  <FileText size={14} />
+                  Executive Brief
+                </button>
+              </div>
+            </div>
+
+            {activePreset && (
+              <div className="preset-context-bar">
+                <strong style={{ color: 'var(--ink-primary)' }}>{activePreset.label}:</strong>{' '}
+                {activePreset.description}{' '}
+                <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                  [{activePreset.syntheticNote}]
+                </span>
+              </div>
+            )}
+
+            {/* 1-Click Intervention Recipes */}
+            <div className="recipe-bar" aria-label="One-click intervention recipes">
+              <span className="recipe-label">
+                <Sparkles size={13} /> Try an intervention:
+              </span>
+              <button
+                type="button"
+                className={`recipe-chip ${activeRecipe === 'drafting-only' ? 'active' : ''}`}
+                onClick={() => applyRecipe('drafting-only')}
+              >
+                AI Drafting Only (−50%)
+              </button>
+              <button
+                type="button"
+                className={`recipe-chip ${activeRecipe === 'volume-surge' ? 'active' : ''}`}
+                onClick={() => applyRecipe('volume-surge')}
+              >
+                AI + Volume Surge (+50%)
+              </button>
+              <button
+                type="button"
+                className={`recipe-chip ${activeRecipe === 'prescreen-triage' ? 'active' : ''}`}
+                onClick={() => applyRecipe('prescreen-triage')}
+              >
+                AI + Pre-Screen &amp; Triage
+              </button>
+              <button
+                type="button"
+                className={`recipe-chip ${activeRecipe === 'reinvest-hours' ? 'active' : ''}`}
+                onClick={() => applyRecipe('reinvest-hours')}
+              >
+                Reinvest Saved Hours in Checking (+{recommendedReinvestHours}h/wk)
+              </button>
+              <button
+                type="button"
+                className={`recipe-chip ${activeRecipe === 'reset' ? 'active' : ''}`}
+                onClick={resetInterventions}
+              >
+                <RotateCcw size={11} /> Baseline Only
+              </button>
+            </div>
+
+            <div className="assumptions-controls-grid" aria-label="Workflow and AI intervention parameters">
+              <div className="assumptions-controls-col">
+                <div className="control-section-title">1. Your Current Workflow (Rough Weekly Numbers)</div>
 
           <div className="control-row">
             <div className="control-label-line">
@@ -456,11 +676,14 @@ export function SimulatorView({
             </div>
           </div>
 
-          {/* SECTION 2: AI & Flow Interventions */}
-          <div
-            className="control-section-title"
-            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-          >
+              </div>
+
+              <div className="assumptions-controls-col">
+                {/* SECTION 2: AI & Flow Interventions */}
+                <div
+                  className="control-section-title"
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
             <span>2. Test AI &amp; Process Changes</span>
             <button
               type="button"
@@ -681,12 +904,16 @@ export function SimulatorView({
                 />
               </div>
             </div>
-          </details>
-        </aside>
+                </details>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
 
-        {/* RIGHT CANVAS: Diagnosis & Charts */}
-        <div>
-          {/* Sticky Three-Outcome Divergence Strip */}
+      {/* Detailed Diagnosis, Three-Outcome Breakdown & Charts */}
+      <div>
+        {/* Sticky Three-Outcome Divergence Strip */}
           <div className="outcome-strip sticky-outcomes" aria-label="Three distinct workflow outcomes">
             <div className="outcome-card">
               <div className="outcome-card-top">
@@ -860,6 +1087,17 @@ export function SimulatorView({
             <div className="epistemic-note">{diagnosis.epistemicBoundary}</div>
           </section>
 
+          <HowToStrip
+            title={
+              SHOW_TRACE_ANALYSER
+                ? 'How to use Mode A (3 steps)'
+                : 'How to use Quick Capacity Check (3 steps)'
+            }
+            steps={MODE_A_STEPS}
+            defaultOpen={false}
+            onOpenWalkthrough={onOpenWalkthrough}
+          />
+
           <InlineLeadCard
             activeMode="simulator"
             diagnosedConstraint={diagnosis.constraintClass}
@@ -869,7 +1107,6 @@ export function SimulatorView({
             onUnlocked={onBriefUnlocked}
             onOpenExport={onOpenExport}
           />
-        </div>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, CheckCircle2, Mail, ShieldCheck } from 'lucide-react';
+import { SHOW_TRACE_ANALYSER } from '../features';
 import { trackEvent } from '../utils/analytics';
 import { submitLeadCapture } from '../utils/leadAdapter';
 
@@ -159,7 +160,10 @@ export function InlineLeadCard({
         <div className="inline-lead-footer">
           <div>
             <span className="inline-privacy-note">
-              <ShieldCheck size={13} /> Zero project data or uploaded files leave your browser.
+              <ShieldCheck size={13} />{' '}
+              {SHOW_TRACE_ANALYSER
+                ? 'Zero project data or uploaded files leave your browser.'
+                : 'Zero project data leaves your browser.'}
             </span>
             <div className="control-hint" style={{ marginTop: 2 }}>
               We’ll only use your email for this brief and occasional construction capacity

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import type { SimulationComparison, SimulatorInputs, TocDiagnosis } from '../engine/types';
+import { SHOW_TRACE_ANALYSER } from '../features';
 import type { TraceAnalysisResult } from '../trace/schema';
 import {
   BLANK_CASE_REGISTER_TEMPLATE_CSV,
@@ -359,7 +360,11 @@ export function BriefExportModal({
               }}
             >
               <ShieldCheck size={14} />
-              <span>Zero project data, custom brief titles, or CSV contents are ever transmitted.</span>
+              <span>
+                {SHOW_TRACE_ANALYSER
+                  ? 'Zero project data, custom brief titles, or CSV contents are ever transmitted.'
+                  : 'Zero project data or custom brief titles are ever transmitted.'}
+              </span>
             </div>
             <p className="control-hint" style={{ marginTop: 4 }}>
               We’ll only use your email for this brief and occasional construction capacity
